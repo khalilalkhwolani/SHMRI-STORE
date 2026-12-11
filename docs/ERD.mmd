@@ -1,0 +1,65 @@
+erDiagram
+    USERS ||--o{ STOCK_MOVEMENTS : records
+    CATEGORIES ||--o{ PRODUCTS : classifies
+    PRODUCTS ||--o{ INQUIRIES : receives
+    PRODUCTS ||--o{ STOCK_MOVEMENTS : tracks
+
+    USERS {
+      bigint id PK
+      string name
+      string email UK
+      string password
+      string role
+      boolean is_active
+    }
+    CATEGORIES {
+      bigint id PK
+      string name
+      string slug UK
+      boolean is_active
+      int sort_order
+    }
+    PRODUCTS {
+      bigint id PK
+      bigint category_id FK
+      string name
+      string slug UK
+      string sku UK
+      decimal price
+      string price_type
+      int stock_quantity
+      string status
+    }
+    INQUIRIES {
+      bigint id PK
+      bigint product_id FK
+      string name
+      string phone
+      string email
+      int quantity
+      string status
+    }
+    STOCK_MOVEMENTS {
+      bigint id PK
+      bigint product_id FK
+      bigint user_id FK
+      string type
+      int quantity_delta
+      string note
+    }
+
+    STORE_PAGES {
+      bigint id PK
+      string title
+      string slug UK
+      text body
+      boolean is_published
+    }
+    BANNERS {
+      bigint id PK
+      string title
+      string image_path
+      string link_url
+      boolean is_active
+      int sort_order
+    }
