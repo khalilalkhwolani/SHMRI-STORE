@@ -38,7 +38,7 @@ class BannerResource extends Resource
         return $schema->components([
             TextInput::make('title')->label('العنوان')->required()->maxLength(180),
             TextInput::make('subtitle')->label('النص المساند')->maxLength(300),
-            FileUpload::make('image_path')->label('صورة البنر')->image()->disk('public')->directory('banners')->maxSize(6144),
+            FileUpload::make('image_path')->label('صورة البنر')->image()->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])->disk('public')->directory('banners')->maxSize(6144),
             TextInput::make('link_url')->label('الرابط (اختياري)')->url()->maxLength(500),
             TextInput::make('sort_order')->label('ترتيب العرض')->numeric()->minValue(0)->default(0),
             Toggle::make('is_active')->label('مفعل')->default(false),

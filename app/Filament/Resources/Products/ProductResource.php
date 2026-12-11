@@ -61,7 +61,7 @@ class ProductResource extends Resource
             TextInput::make('price')->label('السعر (ريال سعودي)')->numeric()->minValue(0)->visible(fn (Get $get): bool => $get('price_type') === 'fixed')->required(fn (Get $get): bool => $get('price_type') === 'fixed'),
             TextInput::make('stock_quantity')->label('الرصيد الحالي')->disabled()->dehydrated(false)->helperText('يتم تعديل المخزون من إجراء حركة المخزون في جدول المنتجات.'),
             TextInput::make('low_stock_threshold')->label('حد التنبيه')->numeric()->minValue(0)->default(5)->required(),
-            FileUpload::make('image_path')->label('الصورة الرئيسية')->image()->disk('public')->directory('products')->imageEditor()->maxSize(5120)->helperText('صور إضافية من قسم «معرض الصور» أسفل صفحة التحرير (رفع متعدد، ترتيب، تعيين رئيسية).'),
+            FileUpload::make('image_path')->label('الصورة الرئيسية')->image()->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])->disk('public')->directory('products')->imageEditor()->maxSize(5120)->helperText('صور إضافية من قسم «معرض الصور» أسفل صفحة التحرير (رفع متعدد، ترتيب، تعيين رئيسية).'),
             Select::make('status')->label('حالة النشر')->options(['draft' => 'مسودة', 'published' => 'منشور', 'archived' => 'مؤرشف'])->required()->default('draft'),
             Toggle::make('is_featured')->label('منتج مميز')->default(false),
             TextInput::make('meta_title')->label('عنوان محركات البحث')->maxLength(180),

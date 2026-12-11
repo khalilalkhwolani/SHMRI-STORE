@@ -12,14 +12,18 @@ Proposed/Accepted/Designed/Implemented/Tested/Activated (see AGENTS.md).
 - Redesigned Arabic-first RTL Vue 3 + TypeScript + Inertia 3 storefront (`Home`, `Products/Index`, `Products/Show`, `Content/About`, `Content/Contact`, `Content/Policy`) with unified SVG icon system (`StoreIcon`), `HeroVisual`, `ProductPlaceholder`, `ProductCard`, `InquiryForm`, and responsive CSS design system (`320px`–`1440px+`).
 - Dynamic Inertia shared navigation categories (`navCategories`), published policy links (`policyPages`), and published product counts per category.
 - Filament 5 admin panel resources for products, categories, inquiries, stock movements, pages and banners (`AdminPanelProvider` updated for Filament 5 compatibility; `filament:assets` published).
-- PostgreSQL 18 migrations applied cleanly (`9` migrations) and verified locally.
+- PostgreSQL migrations applied cleanly (`9` migrations at that stage; 13 now) and verified locally on PostgreSQL 16.16; PostgreSQL 18 is the production/CI target and has not been run locally.
 - Storefront routes, product publishing rules, inquiry submission, stock service, database constraints, and `sitemap.xml` verified with Pest (`10 passed, 106 assertions`), `vue-tsc --noEmit`, `vite build`, and live HTTP checks on `127.0.0.1:8000`.
 - `sitemap.blade.php` XML declaration updated to avoid Blade/PHP short-open-tag issues.
 
 ## Foundation + catalog + admin slice (2026-12-12, Implemented/Tested locally)
-- Pint clean across the repository (108 files); CI now triggers on
-  `codex/complete-shmri-store-v1` (push + PR) with Vite build before Pest,
-  PostgreSQL 18 service, Pint, migrations, Pest and Playwright steps.
+- Pint clean across the repository; the CI workflow file was updated locally
+  to trigger on `codex/complete-shmri-store-v1` (push + PR) with Vite build
+  before Pest, PostgreSQL 18 service, Pint, migrations, Pest and Playwright
+  steps — but it is NOT pushed yet (GitHub App lacks workflows permission,
+  403); the owner must add/update `.github/workflows/ci.yml` via the web UI
+  (proposed content kept with the implementation report). CI has therefore
+  not run on this branch yet.
 - Catalog: server-side search (LIKE-escaped), category/price-type/
   availability/featured filters, sorting, pagination (12/24/48); simple
   multi-image gallery (`product_images`, ordered, main image stays
@@ -92,8 +96,9 @@ Proposed/Accepted/Designed/Implemented/Tested/Activated (see AGENTS.md).
 - Real payment provider integration, real shipping carrier integration and
   ZATCA e-invoicing integration (structure only; need merchant contracting,
   data and approval — see compliance gate).
-- Production environment preparation (security, backup, tested restore)
-  and final readiness report.
+- Production environment itself (hosting, domain, HTTPS, real backup
+  schedule): preparation checklist + local backup/restore drill are done
+  (see DEPLOYMENT/OPERATIONS); provisioning needs owner/merchant decisions.
 
 ## Out of V1 scope
 - Customer accounts / customer login, complex variants, generic unit
@@ -120,3 +125,32 @@ before build due to missing Vite manifest); HTTP checks: `/`, `/products`,
 login, unknown path = 404. `pint --test` fails on 20 baseline files (known,
 scheduled in the foundation-gaps phase). Full record:
 `IMPLEMENTATION-REPORT-2026-12-12.md` in the analysis workspace.
+
+## Final independent verification (2026-12-12, Implemented/Tested; Activated = nothing in production)
+- Clean-slate rerun: fresh databases, 13/13 migrations from zero, labelled
+  demo seed + initial-catalog import (10 drafts, idempotent re-run 0 new/10
+  updated), `composer validate` OK, `npm run build` green (610 modules),
+  Pint PASS (142 files), Pest **57 passed / 593 assertions, 0 failed**
+  (includes a new SVG-upload rejection test).
+- Live HTTP on the verification database: home/products/product/cart/
+  checkout (dev sales mode)/guest tracking/admin login/sitemap = 200,
+  draft product and unknown path = 404, `/admin` = 302 to login, checkout
+  = 404 in inquiry mode; full flow cart -> checkout -> fake payment ->
+  paid order with reservation -> fresh-session token tracking (wrong token
+  rejected, unauthenticated order = 403) -> labelled order document.
+- Security review: no secrets in code/docs (grep), Fake/sales production
+  hard blocks confirmed, guest token never logged/emailed, throttles on all
+  public POSTs, upload types restricted to JPEG/PNG/WebP/GIF with size caps
+  (SVG stored-XSS gap found and fixed + tested), conservative CSP header
+  added. Default mode `inquiry`, no payment method enabled.
+- Backup/restore drill executed locally: `pg_dump -Fc` + `pg_restore` into
+  a separate database, 22/22 tables and row counts identical. Production
+  checklist in DEPLOYMENT/OPERATIONS/SECURITY; environment itself pending
+  owner/merchant.
+- Playwright still not executed locally: Chromium headless-shell download
+  failed again in the sandbox (199s, download failure); CSS/viewport audit
+  instead (RTL, `overflow-x: clip`, border-box, mobile breakpoints
+  767/640/374px, commerce tables scroll within wrapper). E2E runs in CI
+  once the owner adds the prepared `ci.yml` via the GitHub web UI.
+- Product photo binaries remain outside the repository (owner uploads via
+  panel or runs the import command on the server).

@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\StoreSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
 
@@ -154,4 +155,30 @@ it('saves store settings through the settings page', function (): void {
         ->assertHasNoFormErrors();
 
     expect(StoreSetting::query()->where('key', 'mode')->value('value'))->toBe('inquiry');
+});
+
+it('rejects svg uploads for product images (stored-xss guard)', function (): void {
+    $owner = User::factory()->owner()->create();
+    $svg = UploadedFile::fake()->createWithContent(
+        'evil.svg',
+        '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+    );
+
+    Livewire::actingAs($owner)
+        ->test(CreateProduct::class)
+        ->fillForm([
+            'name' => 'منتج بصورة مرفوضة',
+            'slug' => 'svg-product',
+            'sku' => 'SVG-001',
+            'unit_label' => 'كرتون',
+            'price_type' => 'inquiry',
+            'low_stock_threshold' => 5,
+            'status' => 'draft',
+            'is_featured' => false,
+            'image_path' => $svg,
+        ])
+        ->call('create')
+        ->assertHasFormErrors(['image_path']);
+
+    expect(Product::query()->where('sku', 'SVG-001')->exists())->toBeFalse();
 });

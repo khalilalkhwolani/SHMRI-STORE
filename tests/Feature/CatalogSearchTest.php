@@ -115,6 +115,7 @@ it('sends security headers and default seo meta', function (): void {
         ->assertHeader('X-Content-Type-Options', 'nosniff')
         ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
         ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+        ->assertHeader('Content-Security-Policy', "object-src 'none'; base-uri 'self'; frame-ancestors 'self'")
         ->assertSee('og:site_name', false)
         ->assertSee('dir="rtl"', false);
 });

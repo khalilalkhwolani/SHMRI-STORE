@@ -35,7 +35,7 @@ class ImagesRelationManager extends RelationManager
     public function form(Schema $schema): Schema
     {
         return $schema->components([
-            FileUpload::make('image_path')->label('الصورة')->image()->disk('public')
+            FileUpload::make('image_path')->label('الصورة')->image()->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])->disk('public')
                 ->directory('products/gallery')->imageEditor()->maxSize(5120)->required(),
             TextInput::make('alt_text')->label('النص البديل (وصف الصورة)')->maxLength(200),
             TextInput::make('sort_order')->label('ترتيب العرض')->numeric()->minValue(0)->default(0),
@@ -58,7 +58,7 @@ class ImagesRelationManager extends RelationManager
                     ->label('رفع عدة صور')
                     ->icon('heroicon-o-arrow-up-tray')
                     ->schema([
-                        FileUpload::make('images')->label('الصور')->image()->multiple()
+                        FileUpload::make('images')->label('الصور')->image()->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])->multiple()
                             ->disk('public')->directory('products/gallery')
                             ->maxSize(5120)->maxFiles(20)->required()
                             ->helperText('يمكن اختيار عدة صور من الهاتف أو الكمبيوتر دفعة واحدة.'),
