@@ -1,0 +1,144 @@
+<?php
+
+namespace App\Filament\Resources\Orders\Pages;
+
+use App\Filament\Resources\Orders\OrderResource;
+use App\Models\Order;
+use App\Services\AuditLogger;
+use App\Services\GuestOrderAccess;
+use App\Services\OrderService;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
+use Filament\Resources\Pages\ViewRecord;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Order detail with only the allowed transitions exposed. Sensitive
+ * actions require owner/admin (OrderPolicy::manage) and are audited in
+ * OrderService; staff may only mark preparation.
+ */
+class ViewOrder extends ViewRecord
+{
+    protected static string $resource = OrderResource::class;
+
+    /**
+     * @return array<int, Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        $manage = fn (Order $record): bool => auth()->user()?->can('manage', $record) ?? false;
+        $prepare = fn (Order $record): bool => auth()->user()?->can('prepare', $record) ?? false;
+
+        return [
+            Action::make('confirm')->label('تأكيد الطلب')->color('success')
+                ->visible(fn (Order $record) => $record->status === 'pending')
+                ->authorize($manage)->requiresConfirmation()
+                ->action(fn (Order $record) => $this->run(fn () => app(OrderService::class)->confirm($record, auth()->user()))),
+
+            Action::make('cancel')->label('إلغاء وتحرير الحجز')->color('danger')
+                ->visible(fn (Order $record) => in_array($record->status, ['pending', 'confirmed'], true)
+                    && in_array($record->fulfillment_status, ['unfulfilled', 'preparing'], true))
+                ->authorize($manage)
+                ->schema([Textarea::make('reason')->label('سبب الإلغاء')->maxLength(190)])
+                ->action(fn (Order $record, array $data) => $this->run(
+                    fn () => app(OrderService::class)->cancel($record, auth()->user(), $data['reason'] ?? null)
+                )),
+
+            Action::make('prepare')->label('بدء التجهيز')
+                ->visible(fn (Order $record) => $record->fulfillment_status === 'unfulfilled'
+                    && in_array($record->status, ['pending', 'confirmed'], true))
+                ->authorize($prepare)->requiresConfirmation()
+                ->action(fn (Order $record) => $this->run(fn () => app(OrderService::class)->prepare($record, auth()->user()))),
+
+            Action::make('dispatch')->label('خروج البضاعة (صرف المخزون)')->color('warning')
+                ->visible(fn (Order $record) => $record->fulfillment_status === 'preparing')
+                ->authorize($manage)->requiresConfirmation()
+                ->modalDescription('سيُصرف المخزون المحجوز نهائيًا عند خروج البضاعة. لا يمكن تكرار الصرف.')
+                ->action(fn (Order $record) => $this->run(fn () => app(OrderService::class)->dispatch($record, auth()->user()))),
+
+            Action::make('deliver')->label('تأكيد التوصيل')->color('success')
+                ->visible(fn (Order $record) => $record->fulfillment_status === 'shipped')
+                ->authorize($manage)->requiresConfirmation()
+                ->action(fn (Order $record) => $this->run(fn () => app(OrderService::class)->deliver($record, auth()->user()))),
+
+            Action::make('completePickup')->label('إكمال الاستلام')->color('success')
+                ->visible(fn (Order $record) => $record->fulfillment_status === 'picked_up' && $record->status === 'confirmed')
+                ->authorize($manage)->requiresConfirmation()
+                ->action(fn (Order $record) => $this->run(fn () => app(OrderService::class)->completePickup($record, auth()->user()))),
+
+            Action::make('markPaid')->label('تأكيد دفع يدوي')
+                ->visible(fn (Order $record) => in_array($record->payment_status, ['unpaid', 'pending', 'failed'], true)
+                    && ! in_array($record->status, ['cancelled', 'expired'], true))
+                ->authorize($manage)->requiresConfirmation()
+                ->modalDescription('للدفع عند الاستلام أو التحويل البنكي بعد التحقق الفعلي من الاستلام.')
+                ->action(fn (Order $record) => $this->run(fn () => app(OrderService::class)->markPaidManually($record, auth()->user()))),
+
+            Action::make('acceptLatePayment')->label('قبول دفع متأخر وإعادة حجز')->color('warning')
+                ->visible(fn (Order $record) => $record->payment_status === 'paid_late_review')
+                ->authorize($manage)->requiresConfirmation()
+                ->modalDescription('يُعاد حجز المخزون ذريًا إن توفر؛ وإلا يبقى الطلب للمراجعة والاسترداد.')
+                ->action(fn (Order $record) => $this->run(fn () => app(OrderService::class)->acceptLatePayment($record, auth()->user()))),
+
+            Action::make('markRefunded')->label('تسجيل استرداد')->color('danger')
+                ->visible(fn (Order $record) => in_array($record->payment_status, ['refund_pending', 'paid_late_review', 'paid', 'partially_refunded'], true))
+                ->authorize($manage)->requiresConfirmation()
+                ->modalDescription('سجّل هذا فقط بعد تنفيذ الاسترداد فعليًا للعميل بنفس وسيلة الدفع ما لم يتفق على غير ذلك.')
+                ->action(fn (Order $record) => $this->run(fn () => app(OrderService::class)->markRefunded($record, auth()->user()))),
+
+            Action::make('approveReturn')->label('اعتماد الاسترجاع')
+                ->visible(fn (Order $record) => $record->return_status === 'requested')
+                ->authorize($manage)->requiresConfirmation()
+                ->action(fn (Order $record) => $this->run(fn () => app(OrderService::class)->decideReturn($record, true, auth()->user()))),
+
+            Action::make('rejectReturn')->label('رفض الاسترجاع')->color('danger')
+                ->visible(fn (Order $record) => in_array($record->return_status, ['requested', 'approved'], true))
+                ->authorize($manage)
+                ->schema([Textarea::make('reason')->label('سبب الرفض (يُوثق ولا يلغي حقوق المستهلك النظامية)')->required()->maxLength(190)])
+                ->action(fn (Order $record, array $data) => $this->run(
+                    fn () => app(OrderService::class)->decideReturn($record, false, auth()->user(), $data['reason'])
+                )),
+
+            Action::make('receiveReturn')->label('استلام المرتجع وإعادته للمخزون')->color('success')
+                ->visible(fn (Order $record) => $record->return_status === 'approved')
+                ->authorize($manage)->requiresConfirmation()
+                ->action(fn (Order $record) => $this->run(fn () => app(OrderService::class)->receiveReturn($record, auth()->user()))),
+
+            Action::make('reissueGuestToken')->label('إعادة إصدار رمز تتبع الضيف')
+                ->authorize($manage)->requiresConfirmation()
+                ->modalDescription('سيُلغى الرمز السابق فورًا. الرمز الجديد يُعرض مرة واحدة فقط ولا يُحفظ ولا يُسجل.')
+                ->action(function (Order $record): void {
+                    $raw = app(GuestOrderAccess::class)->issue($record);
+                    app(AuditLogger::class)->log('order.guest_token_reissued', $record, null, ['reissued' => true], auth()->user());
+                    Notification::make()->success()
+                        ->title('رمز التتبع الجديد (يُعرض مرة واحدة)')
+                        ->body($raw)
+                        ->persistent()
+                        ->send();
+                    $this->record = $record->fresh();
+                }),
+
+            Action::make('revokeGuestToken')->label('إلغاء رمز تتبع الضيف')->color('danger')
+                ->visible(fn (Order $record) => $record->guest_token_hash !== null)
+                ->authorize($manage)->requiresConfirmation()
+                ->action(function (Order $record): void {
+                    app(GuestOrderAccess::class)->revoke($record);
+                    app(AuditLogger::class)->log('order.guest_token_revoked', $record, null, ['revoked' => true], auth()->user());
+                    Notification::make()->success()->title('أُلغي رمز التتبع')->send();
+                    $this->record = $record->fresh();
+                }),
+        ];
+    }
+
+    private function run(callable $operation): void
+    {
+        try {
+            $operation();
+            Notification::make()->success()->title('تم تنفيذ العملية')->send();
+        } catch (ValidationException $e) {
+            Notification::make()->danger()->title('تعذر التنفيذ')
+                ->body(collect($e->errors())->flatten()->first())->send();
+        }
+        $this->record = $this->record->fresh();
+    }
+}

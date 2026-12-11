@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import StoreLayout from '../../layouts/StoreLayout.vue';
 import ProductCard from '../../components/ProductCard.vue';
@@ -21,6 +21,14 @@ const lightboxOpen = ref(false);
 
 const page = usePage<SharedPageProps>();
 const inquiryEnabled = computed(() => page.props.store?.inquiryEnabled !== false);
+const salesEnabled = computed(() => page.props.store?.salesEnabled === true);
+const canBuy = computed(() => salesEnabled.value && props.product.price_type === 'fixed'
+    && props.product.price !== null
+    && (props.product.available_quantity ?? props.product.stock_quantity) > 0);
+const buyQuantity = ref(1);
+function addToCart() {
+    router.post('/cart', { product_id: props.product.id, quantity: buyQuantity.value });
+}
 
 const gallery = computed(() => {
     const items: Array<{ url: string; alt: string }> = [];
@@ -191,7 +199,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                             <span class="detail-meta-card__icon"><StoreIcon :name="product.stock_quantity > 0 ? 'check-circle' : 'info'" :size="18" /></span>
                             <div>
                                 <small>حالة التوفر</small>
-                                <b>{{ product.stock_quantity > 0 ? 'متوفر حسب الرصيد المسجل' : 'يرجى الاستفسار عن التوفر' }}</b>
+                                <b>{{ (product.available_quantity ?? product.stock_quantity) > 0 ? 'متوفر حسب الرصيد المسجل' : 'غير متوفر حاليًا' }}</b>
                             </div>
                         </div>
                     </div>
@@ -203,6 +211,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                             </strong>
                             <strong v-else>السعر عند الاستفسار</strong>
                             <span>السعر النهائي وتأكيد الكميات يتمان بعد مراجعة الاستفسار من المؤسسة.</span>
+                        </div>
+                        <div v-if="canBuy" class="buy-box">
+                            <label>الكمية
+                                <input v-model.number="buyQuantity" type="number" min="1" class="buy-qty">
+                            </label>
+                            <button type="button" class="button button-primary" @click="addToCart">أضف إلى السلة</button>
                         </div>
                         <a v-if="inquiryEnabled" href="#inquiry" class="button button-primary">
                             <span>اطلب تفاصيل أو عرض سعر</span>

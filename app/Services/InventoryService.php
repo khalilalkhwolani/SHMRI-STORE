@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\User;
@@ -35,12 +36,20 @@ class InventoryService
                 throw ValidationException::withMessages(['quantity_delta' => 'لا يمكن أن يصبح المخزون سالبًا.']);
             }
 
+            // Manual adjustment may never push on-hand below reserved stock.
+            if ($newQuantity < $lockedProduct->reserved_quantity) {
+                throw ValidationException::withMessages([
+                    'quantity_delta' => 'لا يمكن إنقاص المخزون الفعلي دون الكمية المحجوزة لطلبات قائمة ('.$lockedProduct->reserved_quantity.').',
+                ]);
+            }
+
             $lockedProduct->update(['stock_quantity' => $newQuantity]);
 
             $movement = StockMovement::query()->create([
                 'product_id' => $lockedProduct->id,
                 'user_id' => $userId,
                 'type' => $quantityDelta > 0 ? 'in' : 'out',
+                'reserved_delta' => 0,
                 'quantity_delta' => $quantityDelta,
                 'reference' => $reference,
                 'note' => $note,
@@ -62,5 +71,68 @@ class InventoryService
 
             return $movement;
         });
+    }
+
+    /**
+     * Order stock primitives. Callers (OrderService/CheckoutService) own
+     * the transaction and must pass product rows already locked with
+     * lockForUpdate in ascending id order. Each primitive records its
+     * stock_movements row with separate on-hand / reserved effects.
+     */
+    public function reserveForOrder(Product $lockedProduct, int $quantity, Order $order, ?int $userId = null): void
+    {
+        if ($quantity < 1 || $lockedProduct->availableQuantity() < $quantity) {
+            throw ValidationException::withMessages([
+                'stock' => 'الكمية المتاحة من «'.$lockedProduct->name.'» لا تكفي لإتمام الطلب.',
+            ]);
+        }
+        $lockedProduct->update(['reserved_quantity' => $lockedProduct->reserved_quantity + $quantity]);
+        $this->recordOrderMovement($lockedProduct, $order, 'reserve', 0, $quantity, $userId, 'حجز مخزون لطلب');
+    }
+
+    public function releaseForOrder(Product $lockedProduct, int $quantity, Order $order, ?int $userId = null, string $note = 'تحرير حجز مخزون'): void
+    {
+        if ($quantity < 1 || $lockedProduct->reserved_quantity < $quantity) {
+            throw ValidationException::withMessages(['stock' => 'لا يوجد حجز كافٍ لتحريره لهذا المنتج.']);
+        }
+        $lockedProduct->update(['reserved_quantity' => $lockedProduct->reserved_quantity - $quantity]);
+        $this->recordOrderMovement($lockedProduct, $order, 'release', 0, -$quantity, $userId, $note);
+    }
+
+    /** Goods leave: on-hand and reserved both decrease, exactly once. */
+    public function issueForOrder(Product $lockedProduct, int $quantity, Order $order, ?int $userId = null): void
+    {
+        if ($quantity < 1 || $lockedProduct->reserved_quantity < $quantity || $lockedProduct->stock_quantity < $quantity) {
+            throw ValidationException::withMessages(['stock' => 'لا يمكن صرف مخزون غير محجوز أو غير متوفر.']);
+        }
+        $lockedProduct->update([
+            'stock_quantity' => $lockedProduct->stock_quantity - $quantity,
+            'reserved_quantity' => $lockedProduct->reserved_quantity - $quantity,
+        ]);
+        $this->recordOrderMovement($lockedProduct, $order, 'issue', -$quantity, -$quantity, $userId, 'صرف مخزون عند خروج البضاعة');
+    }
+
+    /** Returned goods received back into on-hand stock. */
+    public function returnForOrder(Product $lockedProduct, int $quantity, Order $order, ?int $userId = null): void
+    {
+        if ($quantity < 1) {
+            throw ValidationException::withMessages(['stock' => 'كمية إرجاع غير صالحة.']);
+        }
+        $lockedProduct->update(['stock_quantity' => $lockedProduct->stock_quantity + $quantity]);
+        $this->recordOrderMovement($lockedProduct, $order, 'return', $quantity, 0, $userId, 'استلام مرتجع وإعادته للمخزون');
+    }
+
+    private function recordOrderMovement(Product $product, Order $order, string $type, int $onHandDelta, int $reservedDelta, ?int $userId, string $note): void
+    {
+        StockMovement::query()->create([
+            'product_id' => $product->id,
+            'user_id' => $userId,
+            'order_id' => $order->id,
+            'type' => $type,
+            'quantity_delta' => $onHandDelta,
+            'reserved_delta' => $reservedDelta,
+            'reference' => $order->public_reference,
+            'note' => $note,
+        ]);
     }
 }

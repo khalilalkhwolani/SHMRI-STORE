@@ -1,4 +1,4 @@
-%% Current state (Implemented) at codex/complete-shmri-store-v1 — updated in the same commit as each slice; not the final V1 target design. Orders entities are Designed (see DATABASE-DESIGN) and added with the orders slice.
+%% Current state (Implemented/Tested locally 2026-12-12, commerce NOT Activated in production).
 erDiagram
     USERS ||--o{ STOCK_MOVEMENTS : records
     CATEGORIES ||--o{ PRODUCTS : classifies
@@ -6,6 +6,11 @@ erDiagram
     PRODUCTS ||--o{ STOCK_MOVEMENTS : tracks
     PRODUCTS ||--o{ PRODUCT_IMAGES : gallery
     USERS ||--o{ AUDIT_LOGS : acts
+    ORDERS ||--o{ ORDER_ITEMS : contains
+    PRODUCTS ||--o{ ORDER_ITEMS : snapshot_of
+    ORDERS ||--o{ PAYMENT_ATTEMPTS : attempts
+    ORDERS ||--o{ ORDER_STATUS_HISTORY : transitions
+    ORDERS ||--o{ STOCK_MOVEMENTS : reserves
 
     USERS {
       bigint id PK
@@ -35,6 +40,7 @@ erDiagram
       string currency
       string price_type
       int stock_quantity
+      int reserved_quantity
       int low_stock_threshold
       string image_path
       string status
@@ -57,6 +63,8 @@ erDiagram
       bigint user_id FK
       string type
       int quantity_delta
+      int reserved_delta
+      bigint order_id FK
       string reference
       string note
     }
@@ -98,4 +106,50 @@ erDiagram
       jsonb old_values
       jsonb new_values
       string ip_address
+    }
+
+    ORDERS {
+      bigint id PK
+      string public_reference UK
+      string guest_name
+      string guest_phone
+      string status
+      string payment_status
+      string fulfillment_status
+      string return_status
+      string reservation_status
+      decimal subtotal
+      decimal shipping_fee
+      decimal tax_amount
+      decimal total
+      string guest_token_hash
+      timestamp reservation_expires_at
+    }
+    ORDER_ITEMS {
+      bigint id PK
+      bigint order_id FK
+      bigint product_id FK
+      string sku
+      string name
+      string unit_label
+      decimal unit_price
+      int quantity
+      decimal line_total
+    }
+    PAYMENT_ATTEMPTS {
+      bigint id PK
+      bigint order_id FK
+      string provider
+      string method
+      string status
+      decimal amount
+      string provider_reference
+    }
+    ORDER_STATUS_HISTORY {
+      bigint id PK
+      bigint order_id FK
+      bigint user_id FK
+      string field
+      string from_status
+      string to_status
     }

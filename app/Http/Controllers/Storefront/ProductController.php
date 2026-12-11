@@ -85,9 +85,9 @@ class ProductController
         }
 
         if (($filters['availability'] ?? null) === 'in_stock') {
-            $query->where('stock_quantity', '>', 0);
+            $query->whereColumn('stock_quantity', '>', 'reserved_quantity');
         } elseif (($filters['availability'] ?? null) === 'out_of_stock') {
-            $query->where('stock_quantity', '<=', 0);
+            $query->whereColumn('stock_quantity', '<=', 'reserved_quantity');
         }
 
         if (! empty($filters['featured'])) {

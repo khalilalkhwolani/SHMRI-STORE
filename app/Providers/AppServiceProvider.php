@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Banner;
 use App\Models\Category;
 use App\Models\Inquiry;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\StockMovement;
@@ -16,6 +17,7 @@ use App\Policies\AuditLogPolicy;
 use App\Policies\BannerPolicy;
 use App\Policies\CategoryPolicy;
 use App\Policies\InquiryPolicy;
+use App\Policies\OrderPolicy;
 use App\Policies\ProductImagePolicy;
 use App\Policies\ProductPolicy;
 use App\Policies\StockMovementPolicy;
@@ -47,6 +49,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(User::class, UserPolicy::class);
         Gate::policy(AuditLog::class, AuditLogPolicy::class);
         Gate::policy(StoreSetting::class, StoreSettingPolicy::class);
+        Gate::policy(Order::class, OrderPolicy::class);
 
         $this->registerAuditHooks();
     }

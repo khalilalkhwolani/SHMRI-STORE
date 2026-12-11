@@ -43,6 +43,44 @@ Proposed/Accepted/Designed/Implemented/Tested/Activated (see AGENTS.md).
   Pint clean, HTTP checks (storefront 200 RTL, draft product 404, admin
   login 200, image served 200, security headers present).
 
+
+## Commerce core slice (2026-12-12, Implemented/Tested locally, NOT Activated)
+- Session cart (published fixed-price products only), guest checkout with
+  server-only totals, explicit price-change disclosure/acknowledgement,
+  Saudi mobile validation, policy consent snapshot, rate limits.
+- Orders/order_items with historical snapshots, random public reference,
+  separate order/payment/fulfillment/return state machines with rejected
+  invalid transitions, guest cancel + return request/approve/receive flow.
+- Atomic reservation: `products.reserved_quantity` (available =
+  stock_quantity - reserved_quantity), order+product rows locked in id
+  order, whole order rejected on any short line, release on cancel,
+  issue on dispatch, restock on return receipt — all as `stock_movements`
+  (reserve/release/issue/return with separate on-hand/reserved effects).
+  Configurable reservation expiry (`shmri:expire-reservations`, scheduled)
+  and late payment -> `paid_late_review` (admin refund or explicit accept
+  with atomic re-reserve; never silently revived).
+- Idempotency bound to session scope + content fingerprint; guest access
+  token >=256-bit stored hashed only, POST-only (never in URL), expiry,
+  revoke/reissue, attempt rate limiting; phone is an extra factor only.
+- Payment structure: small provider contract, Fake Provider dev/test only
+  hard-blocked in production, `payment_attempts` log, duplicate/mismatch/
+  late callback handling. COD/bank-transfer are configurable, off by
+  default; no production method is active and no real provider is claimed.
+- Shipping zones/fees, tax, invoice merchant data: configurable structure
+  with safe inactive defaults; printable order document is explicitly
+  labelled not a tax/ZATCA e-invoice. Filament order admin (list/detail/
+  items/attempts/history, allowed transitions only, owner/admin manage,
+  staff view/prepare) with audit log; notifications via mail channel
+  (log/array in development, no real sending without a provider).
+- Verified locally: Pest 56 passed (commerce 21 incl. real two-process
+  concurrency race proving no overselling, transaction rollback, guest
+  token security, production blocks), build green, Pint clean, live HTTP
+  full purchase with labelled demo data (cart -> checkout -> fake payment
+  -> paid order -> fresh-session token tracking -> order document).
+  Playwright spec expanded (tracking + dev-sales purchase flow, mobile)
+  but not executed locally: Chromium binary not downloaded in sandbox;
+  runs in CI. Production sales remain blocked server-side.
+
 ## Pending Local / Pre-launch Verification
 - Interactive owner account creation (`php artisan shmri:create-admin`) on the
   merchant environment and review/publish of the imported draft catalog.
@@ -51,11 +89,11 @@ Proposed/Accepted/Designed/Implemented/Tested/Activated (see AGENTS.md).
   bandwidth-limited in the sandbox.
 
 ## Not yet built (planned V1 slices — Accepted scope, Designed)
-- Cart, guest checkout, orders, atomic stock reservation/release/issue and
-  order administration (orders slice).
-- Guest order-tracking link and new-order admin notification (orders slice).
-- Pluggable payment structure with Fake Provider (tests only) and a simple
-  payment-attempts log.
+- Real payment provider integration, real shipping carrier integration and
+  ZATCA e-invoicing integration (structure only; need merchant contracting,
+  data and approval — see compliance gate).
+- Production environment preparation (security, backup, tested restore)
+  and final readiness report.
 
 ## Out of V1 scope
 - Customer accounts / customer login, complex variants, generic unit
@@ -71,7 +109,7 @@ Proposed/Accepted/Designed/Implemented/Tested/Activated (see AGENTS.md).
 - Production domain and hosting configuration.
 
 ## Safe configuration
-`STORE_MODE=inquiry` and `STORE_SALES_ENABLED=false`. The current foundation is catalog + inquiries working locally; the commerce core (cart/orders) is in V1 scope and under construction, not deferred to a later version. Do not enable real sales until checkout, orders, payment, shipping and tax requirements have been implemented, tested, approved, and the production environment prepared.
+`STORE_MODE=inquiry` and `STORE_SALES_ENABLED=false`. The current foundation is catalog + inquiries working locally; the commerce core is Implemented/Tested locally but NOT Activated. Do not enable real sales until merchant data, payment/shipping/tax configuration, compliance approval and the production environment are prepared; production sales are blocked server-side until then.
 
 ## Independent baseline verification (2026-12-12, branch head c38cc91f)
 Re-fetched 164/164 files verified by blob SHA and run locally (PHP 8.3.6,

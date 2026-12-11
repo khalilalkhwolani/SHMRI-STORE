@@ -1,11 +1,19 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import ProductPlaceholder from './ProductPlaceholder.vue';
 import StoreIcon from './StoreIcon.vue';
-import type { Product } from '../types/store';
+import type { Product, SharedPageProps } from '../types/store';
 import { formatMoney } from '../utils/store';
 
-defineProps<{ product: Product }>();
+const props = defineProps<{ product: Product }>();
+const page = usePage<SharedPageProps>();
+const canBuy = computed(() => page.props.store?.salesEnabled === true
+    && props.product.price_type === 'fixed' && props.product.price !== null
+    && (props.product.available_quantity ?? props.product.stock_quantity) > 0);
+function addToCart() {
+    router.post('/cart', { product_id: props.product.id, quantity: 1 }, { preserveScroll: true });
+}
 </script>
 
 <template>
@@ -42,6 +50,9 @@ defineProps<{ product: Product }>();
                 </strong>
                 <span v-else class="product-card__inquiry-pill">السعر عند الاستفسار</span>
 
+                <button v-if="canBuy" type="button" class="product-card__link" @click="addToCart">
+                    <span>أضف للسلة</span>
+                </button>
                 <Link :href="`/products/${product.slug}`" class="product-card__link">
                     <span>التفاصيل</span>
                     <StoreIcon name="arrow-left" :size="14" />

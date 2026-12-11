@@ -1,5 +1,9 @@
 <?php
 
+use App\Http\Controllers\Storefront\CartController;
+use App\Http\Controllers\Storefront\CheckoutController;
+use App\Http\Controllers\Storefront\FakePaymentController;
+use App\Http\Controllers\Storefront\GuestOrderController;
 use App\Http\Controllers\Storefront\HomeController;
 use App\Http\Controllers\Storefront\InquiryController;
 use App\Http\Controllers\Storefront\PageController;
@@ -18,3 +22,26 @@ Route::post('/inquiries', [InquiryController::class, 'store'])
 Route::get('/about', [PageController::class, 'about'])->name('about');
 Route::get('/contact', [PageController::class, 'contact'])->name('contact');
 Route::get('/policies/{slug}', [PageController::class, 'policy'])->name('policies.show');
+
+// Commerce (guest checkout). Controllers abort 404 unless sales are
+// enabled; production sales stay blocked server-side until the gate.
+Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
+Route::post('/cart', [CartController::class, 'store'])->middleware('throttle:30,1')->name('cart.store');
+Route::patch('/cart/{productId}', [CartController::class, 'update'])->whereNumber('productId')->name('cart.update');
+Route::delete('/cart/{productId}', [CartController::class, 'destroy'])->whereNumber('productId')->name('cart.destroy');
+Route::post('/cart/clear', [CartController::class, 'clear'])->name('cart.clear');
+Route::get('/checkout', [CheckoutController::class, 'show'])->name('checkout.show');
+Route::post('/checkout', [CheckoutController::class, 'store'])->middleware('throttle:10,1')->name('checkout.store');
+
+// Guest order tracking: token via POST only, never in a URL.
+Route::get('/orders/track', [GuestOrderController::class, 'trackForm'])->name('orders.track');
+Route::post('/orders/track', [GuestOrderController::class, 'verify'])->middleware('throttle:10,1')->name('orders.verify');
+Route::get('/orders/{reference}', [GuestOrderController::class, 'show'])->name('orders.show');
+Route::post('/orders/{reference}/cancel', [GuestOrderController::class, 'cancel'])->middleware('throttle:10,1')->name('orders.cancel');
+Route::post('/orders/{reference}/return', [GuestOrderController::class, 'requestReturn'])->middleware('throttle:10,1')->name('orders.return');
+Route::get('/orders/{reference}/invoice', [GuestOrderController::class, 'invoice'])->name('orders.invoice');
+
+// Development-only fake payment (hard-blocked in production).
+Route::get('/payments/fake/{reference}', [FakePaymentController::class, 'show'])->name('payments.fake.show');
+Route::post('/payments/fake/{reference}/callback', [FakePaymentController::class, 'callback'])
+    ->middleware('throttle:20,1')->name('payments.fake.callback');

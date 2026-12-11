@@ -2577,3 +2577,39 @@ svg {
         height: 56px;
     }
 }
+
+/* Commerce (cart / checkout / guest orders) — RTL, mobile-first */
+.commerce-narrow { max-width: 760px; }
+.commerce-empty { text-align: center; padding: 3rem 1rem; }
+.commerce-alert { border: 1px solid #b45309; background: #fffbeb; padding: 1rem; border-radius: .5rem; margin: 1rem 0; }
+.commerce-error { color: #b91c1c; display: block; margin-top: .25rem; }
+.commerce-muted { color: #666; display: block; }
+.commerce-table-wrap { overflow-x: auto; }
+.commerce-table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+.commerce-table th, .commerce-table td { border-bottom: 1px solid #e5e7eb; padding: .75rem .5rem; text-align: right; vertical-align: top; }
+.commerce-summary { border: 1px solid #e5e7eb; border-radius: .75rem; padding: 1.25rem; margin: 1rem 0; }
+.commerce-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1rem 0; }
+.commerce-form { display: grid; gap: 1rem; }
+.commerce-form label { display: grid; gap: .35rem; font-weight: 600; }
+.commerce-form input, .commerce-form select, .commerce-form textarea {
+    padding: .65rem .75rem; border: 1px solid #d1d5db; border-radius: .5rem; font: inherit; width: 100%;
+}
+.commerce-check { display: flex !important; align-items: flex-start; gap: .5rem; font-weight: 500; }
+.commerce-check input { width: auto; margin-top: .25rem; }
+.commerce-grid { display: grid; gap: 2rem; }
+@media (min-width: 900px) { .commerce-grid { grid-template-columns: 1.4fr 1fr; align-items: start; } }
+.commerce-lines { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: .75rem; }
+.commerce-lines li { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.commerce-totals { display: grid; gap: .5rem; margin: 1rem 0; }
+.commerce-totals > div { display: flex; justify-content: space-between; gap: 1rem; }
+.commerce-totals dt { color: #555; }
+.commerce-totals dd { margin: 0; font-weight: 600; }
+.commerce-grand { border-top: 2px solid #e5e7eb; padding-top: .75rem; font-size: 1.1rem; }
+.commerce-token { border: 2px dashed #006638; background: #f0fdf4; padding: 1rem; border-radius: .5rem; margin: 1rem 0; word-break: break-all; }
+.commerce-token code { font-size: 1rem; }
+.commerce-link-danger { color: #b91c1c; background: none; border: none; cursor: pointer; font: inherit; }
+.qty-control { display: inline-flex; align-items: center; gap: .25rem; }
+.qty-control button { width: 2rem; height: 2rem; border: 1px solid #d1d5db; border-radius: .375rem; background: #fff; cursor: pointer; }
+.qty-control input { width: 4rem; text-align: center; padding: .4rem; border: 1px solid #d1d5db; border-radius: .375rem; }
+.buy-box { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin: .75rem 0; }
+.buy-qty { width: 5rem; padding: .6rem; border: 1px solid #d1d5db; border-radius: .5rem; }

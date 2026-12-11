@@ -1,0 +1,384 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Order;
+use App\Models\OrderStatusHistory;
+use App\Models\Product;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Order lifecycle with separate status/payment/fulfillment/return state
+ * machines. Every transition is conditional on the current state inside a
+ * transaction that locks the order row first, then product rows in
+ * ascending id order (consistent lock order, no double release/issue).
+ */
+class OrderService
+{
+    public function __construct(
+        private readonly InventoryService $inventory,
+        private readonly AuditLogger $audit,
+    ) {}
+
+    public function confirm(Order $order, ?User $actor = null): Order
+    {
+        return $this->transition($order, 'status', 'confirmed', $actor, function (Order $locked): void {
+            $locked->confirmed_at = now();
+            // Confirmed orders no longer auto-expire their reservation.
+            $locked->reservation_expires_at = null;
+        });
+    }
+
+    public function cancel(Order $order, ?User $actor = null, ?string $reason = null): Order
+    {
+        return DB::transaction(function () use ($order, $actor, $reason): Order {
+            $locked = $this->lockOrder($order);
+            $this->assertTransition('status', $locked->status, 'cancelled', Order::STATUS_TRANSITIONS);
+            if ($locked->fulfillment_status !== 'unfulfilled' && $locked->fulfillment_status !== 'preparing') {
+                throw ValidationException::withMessages(['status' => 'لا يمكن إلغاء طلب خرجت بضاعته؛ استخدم مسار الاسترجاع.']);
+            }
+            $this->releaseReservation($locked, $actor, 'تحرير حجز عند إلغاء الطلب');
+            $from = $locked->status;
+            $locked->status = 'cancelled';
+            $locked->cancelled_at = now();
+            $locked->cancellation_reason = $reason;
+            if ($locked->payment_status === 'paid') {
+                $this->setPaymentStatus($locked, 'refund_pending', $actor, 'إلغاء طلب مدفوع');
+            }
+            $locked->save();
+            $this->record($locked, 'status', $from, 'cancelled', $actor, $reason);
+            $this->audit->log('order.cancelled', $locked, ['status' => $from], ['status' => 'cancelled', 'reason' => $reason], $actor);
+
+            return $locked;
+        });
+    }
+
+    /** Atomic reservation expiry for unconfirmed/unpaid orders. */
+    public function expireReservation(Order $order): bool
+    {
+        return DB::transaction(function () use ($order): bool {
+            $locked = $this->lockOrder($order);
+            if ($locked->reservation_status !== 'active'
+                || $locked->status !== 'pending'
+                || $locked->payment_status === 'paid'
+                || $locked->reservation_expires_at === null
+                || $locked->reservation_expires_at->isFuture()) {
+                return false;
+            }
+            $this->releaseReservation($locked, null, 'تحرير حجز لانتهاء مهلة الحجز', expired: true);
+            $from = $locked->status;
+            $locked->status = 'expired';
+            $locked->cancelled_at = now();
+            $locked->cancellation_reason = 'انتهت مهلة حجز المخزون دون تأكيد/دفع.';
+            $locked->save();
+            $this->record($locked, 'status', $from, 'expired', null, 'انتهاء مهلة الحجز');
+            $this->audit->log('order.reservation_expired', $locked, ['status' => $from], ['status' => 'expired']);
+
+            return true;
+        });
+    }
+
+    public function prepare(Order $order, ?User $actor = null): Order
+    {
+        return $this->transition($order, 'fulfillment_status', 'preparing', $actor, function (Order $locked): void {
+            if (! in_array($locked->status, ['pending', 'confirmed'], true)) {
+                throw ValidationException::withMessages(['status' => 'لا يمكن تجهيز طلب غير قائم.']);
+            }
+        });
+    }
+
+    /** Goods leave the store: stock is issued exactly once here. */
+    public function dispatch(Order $order, ?User $actor = null): Order
+    {
+        $target = $order->fulfillment_method === 'pickup' ? 'picked_up' : 'shipped';
+
+        return DB::transaction(function () use ($order, $actor, $target): Order {
+            $locked = $this->lockOrder($order);
+            $this->assertTransition('fulfillment_status', $locked->fulfillment_status, $target, Order::FULFILLMENT_TRANSITIONS);
+            if ($locked->reservation_status !== 'active' || $locked->issued_at !== null) {
+                throw ValidationException::withMessages(['stock' => 'لا يوجد حجز نشط لصرفه لهذا الطلب.']);
+            }
+            foreach ($this->lockedProductsFor($locked) as $productId => $product) {
+                $quantity = $this->itemQuantity($locked, $productId);
+                if ($quantity > 0) {
+                    $this->inventory->issueForOrder($product, $quantity, $locked, $actor?->id);
+                }
+            }
+            $from = $locked->fulfillment_status;
+            $locked->fulfillment_status = $target;
+            $locked->reservation_status = 'issued';
+            $locked->issued_at = now();
+            $locked->save();
+            $this->record($locked, 'fulfillment_status', $from, $target, $actor, 'خروج البضاعة وصرف المخزون');
+            $this->audit->log('order.dispatched', $locked, ['fulfillment_status' => $from], ['fulfillment_status' => $target], $actor);
+
+            return $locked;
+        });
+    }
+
+    public function deliver(Order $order, ?User $actor = null): Order
+    {
+        return DB::transaction(function () use ($order, $actor): Order {
+            $locked = $this->lockOrder($order);
+            $this->assertTransition('fulfillment_status', $locked->fulfillment_status, 'delivered', Order::FULFILLMENT_TRANSITIONS);
+            $from = $locked->fulfillment_status;
+            $locked->fulfillment_status = 'delivered';
+            if ($locked->status === 'confirmed') {
+                $locked->status = 'completed';
+                $this->record($locked, 'status', 'confirmed', 'completed', $actor, 'اكتمل التوصيل');
+            }
+            $locked->save();
+            $this->record($locked, 'fulfillment_status', $from, 'delivered', $actor);
+            $this->audit->log('order.delivered', $locked, ['fulfillment_status' => $from], ['fulfillment_status' => 'delivered'], $actor);
+
+            return $locked;
+        });
+    }
+
+    public function completePickup(Order $order, ?User $actor = null): Order
+    {
+        // picked_up is set by dispatch(); this only completes the order.
+        return DB::transaction(function () use ($order, $actor): Order {
+            $locked = $this->lockOrder($order);
+            if ($locked->fulfillment_status !== 'picked_up' || $locked->status !== 'confirmed') {
+                throw ValidationException::withMessages(['status' => 'إكمال الاستلام يتطلب طلبًا مؤكدًا تم استلامه.']);
+            }
+            $locked->status = 'completed';
+            $locked->save();
+            $this->record($locked, 'status', 'confirmed', 'completed', $actor, 'اكتمل الاستلام');
+            $this->audit->log('order.completed', $locked, ['status' => 'confirmed'], ['status' => 'completed'], $actor);
+
+            return $locked;
+        });
+    }
+
+    // ---- Returns (simple, documented; never overrides consumer rights) ----
+
+    public function requestReturn(Order $order, string $reason, ?User $actor = null): Order
+    {
+        return DB::transaction(function () use ($order, $reason, $actor): Order {
+            $locked = $this->lockOrder($order);
+            $this->assertTransition('return_status', $locked->return_status, 'requested', Order::RETURN_TRANSITIONS);
+            if (! in_array($locked->fulfillment_status, ['delivered', 'picked_up'], true)) {
+                throw ValidationException::withMessages(['return' => 'طلب الاسترجاع متاح بعد استلام البضاعة؛ قبل ذلك استخدم الإلغاء.']);
+            }
+            $from = $locked->return_status;
+            $locked->return_status = 'requested';
+            $locked->return_requested_at = now();
+            $locked->return_reason = $reason;
+            $locked->save();
+            $this->record($locked, 'return_status', $from, 'requested', $actor, $reason);
+            $this->audit->log('order.return_requested', $locked, ['return_status' => $from], ['return_status' => 'requested'], $actor);
+
+            return $locked;
+        });
+    }
+
+    public function decideReturn(Order $order, bool $approve, ?User $actor = null, ?string $reason = null): Order
+    {
+        $target = $approve ? 'approved' : 'rejected';
+
+        return $this->transition($order, 'return_status', $target, $actor, null, $reason);
+    }
+
+    /** Returned goods received: restock once, mark refund pending if paid. */
+    public function receiveReturn(Order $order, ?User $actor = null): Order
+    {
+        return DB::transaction(function () use ($order, $actor): Order {
+            $locked = $this->lockOrder($order);
+            $this->assertTransition('return_status', $locked->return_status, 'received', Order::RETURN_TRANSITIONS);
+            foreach ($this->lockedProductsFor($locked) as $productId => $product) {
+                $quantity = $this->itemQuantity($locked, $productId);
+                if ($quantity > 0) {
+                    $this->inventory->returnForOrder($product, $quantity, $locked, $actor?->id);
+                }
+            }
+            $from = $locked->return_status;
+            $locked->return_status = 'received';
+            $locked->fulfillment_status = 'returned';
+            if ($locked->payment_status === 'paid') {
+                $this->setPaymentStatus($locked, 'refund_pending', $actor, 'استلام مرتجع مدفوع');
+            }
+            $locked->save();
+            $this->record($locked, 'return_status', $from, 'received', $actor, 'استلام المرتجع وإعادته للمخزون');
+            $this->audit->log('order.return_received', $locked, ['return_status' => $from], ['return_status' => 'received'], $actor);
+
+            return $locked;
+        });
+    }
+
+    public function markRefunded(Order $order, ?User $actor = null, bool $partial = false): Order
+    {
+        return DB::transaction(function () use ($order, $actor, $partial): Order {
+            $locked = $this->lockOrder($order);
+            $target = $partial ? 'partially_refunded' : 'refunded';
+            $this->setPaymentStatus($locked, $target, $actor, 'استرداد يدوي موثق إداريًا');
+            $locked->needs_review = false;
+            $locked->review_reason = null;
+            if ($locked->return_status === 'received' && ! $partial) {
+                $locked->return_status = 'closed';
+            }
+            $locked->save();
+            $this->audit->log('order.refunded', $locked, null, ['payment_status' => $target], $actor);
+
+            return $locked;
+        });
+    }
+
+    public function markPaidManually(Order $order, ?User $actor = null): Order
+    {
+        return DB::transaction(function () use ($order, $actor): Order {
+            $locked = $this->lockOrder($order);
+            if (in_array($locked->status, ['cancelled', 'expired'], true)) {
+                throw ValidationException::withMessages(['payment' => 'لا يمكن تسجيل دفع لطلب ملغي/منتهٍ؛ عالجه كدفع متأخر للمراجعة.']);
+            }
+            $this->setPaymentStatus($locked, 'paid', $actor, 'تأكيد دفع يدوي (استلام/تحويل)');
+            $locked->save();
+            $this->audit->log('order.payment_confirmed', $locked, null, ['payment_status' => 'paid'], $actor);
+
+            return $locked;
+        });
+    }
+
+    /**
+     * Admin explicitly accepts a late payment: re-reserve atomically if
+     * stock is available and revive the order as confirmed. If stock is
+     * gone the order stays in review for refund — never silently revived.
+     */
+    public function acceptLatePayment(Order $order, ?User $actor = null): Order
+    {
+        return DB::transaction(function () use ($order, $actor): Order {
+            $locked = $this->lockOrder($order);
+            if ($locked->payment_status !== 'paid_late_review') {
+                throw ValidationException::withMessages(['payment' => 'هذا الطلب ليس في حالة دفع متأخر للمراجعة.']);
+            }
+            $products = $this->lockedProductsFor($locked);
+            foreach ($products as $productId => $product) {
+                $quantity = $this->itemQuantity($locked, $productId);
+                if ($quantity > 0 && $product->availableQuantity() < $quantity) {
+                    throw ValidationException::withMessages([
+                        'stock' => 'المخزون لم يعد متاحًا لإحياء الطلب؛ عالجه بالاسترداد.',
+                    ]);
+                }
+            }
+            foreach ($products as $productId => $product) {
+                $quantity = $this->itemQuantity($locked, $productId);
+                if ($quantity > 0) {
+                    $this->inventory->reserveForOrder($product, $quantity, $locked, $actor?->id);
+                }
+            }
+            $fromStatus = $locked->status;
+            $locked->status = 'confirmed';
+            $locked->confirmed_at = now();
+            $locked->cancelled_at = null;
+            $locked->cancellation_reason = null;
+            $locked->reservation_status = 'active';
+            $locked->reservation_expires_at = null;
+            $locked->needs_review = false;
+            $locked->review_reason = null;
+            $this->setPaymentStatus($locked, 'paid', $actor, 'قبول إداري لدفع متأخر مع إعادة حجز');
+            $locked->save();
+            $this->record($locked, 'status', $fromStatus, 'confirmed', $actor, 'قبول دفع متأخر وإعادة حجز');
+            $this->audit->log('order.late_payment_accepted', $locked, ['status' => $fromStatus], ['status' => 'confirmed'], $actor);
+
+            return $locked;
+        });
+    }
+
+    // ---- Internals ----
+
+    private function transition(Order $order, string $field, string $target, ?User $actor, ?callable $mutate = null, ?string $reason = null): Order
+    {
+        return DB::transaction(function () use ($order, $field, $target, $actor, $mutate, $reason): Order {
+            $locked = $this->lockOrder($order);
+            $map = match ($field) {
+                'status' => Order::STATUS_TRANSITIONS,
+                'fulfillment_status' => Order::FULFILLMENT_TRANSITIONS,
+                'return_status' => Order::RETURN_TRANSITIONS,
+                default => [],
+            };
+            $this->assertTransition($field, $locked->{$field}, $target, $map);
+            $from = $locked->{$field};
+            if ($mutate !== null) {
+                $mutate($locked);
+            }
+            $locked->{$field} = $target;
+            $locked->save();
+            $this->record($locked, $field, $from, $target, $actor, $reason);
+            $this->audit->log('order.'.$field.'_changed', $locked, [$field => $from], [$field => $target], $actor);
+
+            return $locked;
+        });
+    }
+
+    public function setPaymentStatus(Order $locked, string $target, ?User $actor, ?string $reason = null): void
+    {
+        $this->assertTransition('payment_status', $locked->payment_status, $target, Order::PAYMENT_TRANSITIONS);
+        $from = $locked->payment_status;
+        $locked->payment_status = $target;
+        $this->record($locked, 'payment_status', $from, $target, $actor, $reason);
+    }
+
+    private function releaseReservation(Order $locked, ?User $actor, string $note, bool $expired = false): void
+    {
+        if ($locked->reservation_status !== 'active') {
+            return; // already released/issued: double release is impossible
+        }
+        foreach ($this->lockedProductsFor($locked) as $productId => $product) {
+            $quantity = $this->itemQuantity($locked, $productId);
+            if ($quantity > 0) {
+                $this->inventory->releaseForOrder($product, $quantity, $locked, $actor?->id, $note);
+            }
+        }
+        $locked->reservation_status = $expired ? 'expired' : 'released';
+        $locked->reservation_expires_at = null;
+    }
+
+    private function lockOrder(Order $order): Order
+    {
+        return Order::query()->lockForUpdate()->findOrFail($order->id);
+    }
+
+    /**
+     * Product rows locked in ascending id order (consistent everywhere).
+     *
+     * @return array<int, Product>
+     */
+    public function lockedProductsFor(Order $order): array
+    {
+        $ids = $order->items()->whereNotNull('product_id')->pluck('product_id')->unique()->sort()->values();
+
+        return Product::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id')->all();
+    }
+
+    private function itemQuantity(Order $order, int $productId): int
+    {
+        return (int) $order->items()->where('product_id', $productId)->sum('quantity');
+    }
+
+    /**
+     * @param  array<string, list<string>>  $map
+     */
+    private function assertTransition(string $field, string $from, string $to, array $map): void
+    {
+        if (! in_array($to, $map[$from] ?? [], true)) {
+            throw ValidationException::withMessages([
+                $field => 'انتقال غير مسموح من «'.$from.'» إلى «'.$to.'».',
+            ]);
+        }
+    }
+
+    private function record(Order $order, string $field, ?string $from, string $to, ?User $actor, ?string $reason = null): void
+    {
+        OrderStatusHistory::query()->create([
+            'order_id' => $order->id,
+            'user_id' => $actor?->id,
+            'field' => $field,
+            'from_status' => $from,
+            'to_status' => $to,
+            'reason' => $reason !== null ? mb_substr($reason, 0, 190) : null,
+        ]);
+    }
+}

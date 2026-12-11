@@ -7,6 +7,7 @@ use App\Services\StoreSettings;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
@@ -82,6 +83,47 @@ class StoreSettingsPage extends Page
                         ->helperText('بيانات المؤسسة المعتمدة فقط؛ اتركها فارغة إن لم تتوفر. لا تُدخل بيانات تجريبية هنا.'),
                     TextInput::make('contact_email')->label('البريد الرسمي')->email()->maxLength(190),
                     TextInput::make('contact_address')->label('العنوان الرسمي')->maxLength(300),
+                ])->columns(2),
+
+                Section::make('التجارة: الاستلام والتوصيل والشحن (بنية معلقة حتى اعتماد المؤسسة)')->schema([
+                    Toggle::make('pickup_enabled')->label('تفعيل الاستلام من المتجر'),
+                    Toggle::make('delivery_enabled')->label('تفعيل التوصيل'),
+                    TextInput::make('delivery_fee')->label('رسم التوصيل الافتراضي (ر.س)')->numeric()->minValue(0)
+                        ->helperText('اتركه فارغًا حتى اعتماد رسم حقيقي؛ يُفصح عنه قبل تأكيد الطلب.'),
+                    Textarea::make('shipping_zones')->label('مناطق الشحن ورسومها (JSON)')
+                        ->helperText('مثال الشكل فقط: [{"name":"اسم المنطقة","fee":"0.00"}] — لا تُدخل مناطق/رسومًا غير معتمدة.')
+                        ->rows(3),
+                    TextInput::make('delivery_time_text')->label('مدة التوصيل المعلنة')->maxLength(190)
+                        ->helperText('تُعرض للعميل قبل إتمام الشراء متى أُدخلت.'),
+                    TextInput::make('minimum_order_amount')->label('الحد الأدنى للطلب (ر.س)')->numeric()->minValue(0),
+                    TextInput::make('reservation_expiry_minutes')->label('مهلة انتهاء حجز المخزون (دقيقة)')->numeric()->minValue(1)->required(),
+                    TextInput::make('guest_token_expiry_days')->label('صلاحية رمز تتبع الضيف (يوم)')->numeric()->minValue(1)->required(),
+                    TextInput::make('cart_max_quantity')->label('الحد الأقصى لكمية البند في السلة')->numeric()->minValue(1)->required(),
+                ])->columns(2),
+                Section::make('التجارة: الدفع (لا طريقة إنتاجية مفعلة افتراضيًا)')->schema([
+                    Toggle::make('cod_enabled')->label('الدفع عند الاستلام')
+                        ->helperText('قرار تجاري للمؤسسة؛ لا يُفعَّل إلا باعتمادها.'),
+                    Toggle::make('bank_transfer_enabled')->label('التحويل البنكي')
+                        ->helperText('قرار تجاري للمؤسسة؛ يتطلب بيانات حساب معتمدة في التعليمات.'),
+                    Textarea::make('bank_transfer_instructions')->label('تعليمات التحويل البنكي المعتمدة')->rows(3),
+                    Toggle::make('fake_payment_enabled')->label('الدفع التجريبي (تطوير/اختبار فقط)')
+                        ->helperText('محجوب خادميًا في الإنتاج دائمًا.'),
+                ])->columns(2),
+                Section::make('الضريبة والفوترة (معلقة حتى بيانات المؤسسة وZATCA)')->schema([
+                    Toggle::make('tax_enabled')->label('تفعيل الضريبة')
+                        ->helperText('لا يُفعَّل دون نسبة وبيانات ضريبية معتمدة من المؤسسة.'),
+                    TextInput::make('tax_rate_percent')->label('نسبة الضريبة %')->numeric()->minValue(0)->maxValue(100),
+                    Toggle::make('prices_include_tax')->label('الأسعار شاملة الضريبة'),
+                    TextInput::make('commercial_registration')->label('رقم السجل التجاري (معلق)')->maxLength(30)
+                        ->helperText('بيانات مؤسسة معتمدة فقط؛ اتركه فارغًا حتى الاعتماد.'),
+                    TextInput::make('tax_number')->label('الرقم الضريبي (معلق)')->maxLength(30),
+                    TextInput::make('invoice_address')->label('عنوان الفوترة (معلق)')->maxLength(300),
+                ])->columns(2),
+                Section::make('السياسات والإشعارات')->schema([
+                    Textarea::make('checkout_policy_text')->label('نص موافقة العميل عند إتمام الشراء')->rows(3)
+                        ->helperText('يُحفظ مع كل طلب كما عُرض. سياسات الإلغاء/الاسترجاع/الخصوصية تُحرر كصفحات محتوى منشورة.'),
+                    TextInput::make('admin_notification_email')->label('بريد إشعارات الطلبات للإدارة')->email()->maxLength(190)
+                        ->helperText('تطويريًا تُرسل عبر قناة البريد المهيأة (log/array)؛ لا إرسال حقيقي دون مزود معتمد.'),
                 ])->columns(2),
             ])
             ->statePath('data');

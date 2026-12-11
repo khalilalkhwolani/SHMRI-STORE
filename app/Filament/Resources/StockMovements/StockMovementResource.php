@@ -36,13 +36,18 @@ class StockMovementResource extends Resource
         return $table->columns([
             TextColumn::make('created_at')->label('التاريخ')->dateTime('Y-m-d H:i')->sortable(),
             TextColumn::make('product.name')->label('المنتج')->searchable(),
-            TextColumn::make('type')->label('النوع')->badge()->formatStateUsing(fn (string $state) => $state === 'in' ? 'إضافة' : 'خصم'),
-            TextColumn::make('quantity_delta')->label('التغيير')->numeric(),
+            TextColumn::make('type')->label('النوع')->badge()->formatStateUsing(fn (string $state) => match ($state) {
+                'in' => 'إضافة', 'out' => 'خصم', 'reserve' => 'حجز', 'release' => 'تحرير حجز',
+                'issue' => 'صرف', 'return' => 'مرتجع', default => $state,
+            }),
+            TextColumn::make('quantity_delta')->label('أثر الفعلي')->numeric(),
+            TextColumn::make('reserved_delta')->label('أثر المحجوز')->numeric(),
+            TextColumn::make('order.public_reference')->label('الطلب')->placeholder('—'),
             TextColumn::make('user.name')->label('نفذها')->placeholder('النظام'),
             TextColumn::make('reference')->label('المرجع')->placeholder('—')->searchable(),
             TextColumn::make('note')->label('السبب')->limit(60),
         ])->filters([
-            SelectFilter::make('type')->label('النوع')->options(['in' => 'إضافة', 'out' => 'خصم']),
+            SelectFilter::make('type')->label('النوع')->options(['in' => 'إضافة', 'out' => 'خصم', 'reserve' => 'حجز', 'release' => 'تحرير حجز', 'issue' => 'صرف', 'return' => 'مرتجع']),
         ])->defaultSort('created_at', 'desc');
     }
 

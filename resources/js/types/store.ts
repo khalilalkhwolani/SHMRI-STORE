@@ -36,6 +36,8 @@ export type Product = {
     currency: string;
     price_type: 'inquiry' | 'fixed';
     stock_quantity: number;
+    reserved_quantity?: number;
+    available_quantity?: number;
     image_url?: string | null;
     status: string;
     is_featured: boolean;
@@ -79,8 +81,32 @@ export type SharedPageProps = {
     store?: StoreInfo;
     navCategories?: Array<Pick<Category, 'id' | 'name' | 'slug'>>;
     policyPages?: Array<{ id: number; title: string; slug: string }>;
+    cartCount?: number;
     flash?: {
         success?: string | null;
         error?: string | null;
     };
+};
+
+export type CartLine = {
+    product_id: number;
+    name: string;
+    sku?: string | null;
+    unit_label?: string | null;
+    slug?: string | null;
+    image_url?: string | null;
+    quantity: number;
+    unit_price: string | null;
+    price_at_add: string | null;
+    price_changed: boolean;
+    available_quantity: number;
+    line_total: string;
+    issue: string | null;
+};
+
+export type CartData = {
+    lines: CartLine[];
+    subtotal: string;
+    has_issues: boolean;
+    has_price_changes: boolean;
 };

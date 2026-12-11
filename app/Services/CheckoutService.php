@@ -1,0 +1,317 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Order;
+use App\Models\Product;
+use App\Notifications\NewOrderAdminNotification;
+use App\Notifications\OrderConfirmationGuestNotification;
+use App\Support\Money;
+use Illuminate\Contracts\Session\Session;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Guest checkout. Totals are computed server-side only (client-sent prices
+ * are ignored), stock is reserved atomically (order row + product rows
+ * locked in id order, whole order rejected if any line is short), and
+ * idempotency is bound to the actor session scope + content fingerprint.
+ */
+class CheckoutService
+{
+    public function __construct(
+        private readonly StoreSettings $settings,
+        private readonly CartService $cart,
+        private readonly InventoryService $inventory,
+        private readonly GuestOrderAccess $guestAccess,
+        private readonly AuditLogger $audit,
+    ) {}
+
+    /**
+     * Quote from server data only, disclosing shipping/tax before confirm.
+     *
+     * @return array{subtotal: string, shipping_fee: string, tax_amount: string, tax_rate_percent: ?string, prices_include_tax: bool, tax_enabled: bool, total: string}
+     */
+    public function quote(Session $session, string $fulfillmentMethod, ?string $shippingZone): array
+    {
+        $detailed = $this->cart->detailed($session);
+        $subtotalMinor = Money::toMinor($detailed['subtotal']);
+        $shippingMinor = $this->shippingFeeMinor($fulfillmentMethod, $shippingZone);
+        [$taxMinor, $rate, $includeTax, $taxEnabled] = $this->taxMinor($subtotalMinor);
+        $totalMinor = $subtotalMinor + $shippingMinor + ($includeTax ? 0 : $taxMinor);
+
+        return [
+            'subtotal' => Money::toDecimal($subtotalMinor),
+            'shipping_fee' => Money::toDecimal($shippingMinor),
+            'tax_amount' => Money::toDecimal($taxMinor),
+            'tax_rate_percent' => $rate,
+            'prices_include_tax' => $includeTax,
+            'tax_enabled' => $taxEnabled,
+            'total' => Money::toDecimal($totalMinor),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data  validated guest data
+     * @return array{order: Order, guest_token: ?string, duplicate: bool}
+     */
+    public function placeOrder(Session $session, array $data, string $idempotencyKey): array
+    {
+        if (! $this->settings->salesEnabled()) {
+            throw ValidationException::withMessages(['checkout' => 'البيع المباشر غير مفعّل حاليًا.']);
+        }
+
+        $scopeHash = hash('sha256', 'session:'.$session->getId());
+        $keyHash = hash('sha256', $idempotencyKey);
+        $fingerprint = $this->fingerprint($session, $data);
+
+        $existing = Order::query()
+            ->where('idempotency_scope_hash', $scopeHash)
+            ->where('idempotency_key_hash', $keyHash)
+            ->first();
+        if ($existing !== null) {
+            return $this->duplicateResult($existing, $fingerprint);
+        }
+
+        $detailed = $this->cart->detailed($session);
+        if ($detailed['lines'] === []) {
+            throw ValidationException::withMessages(['cart' => 'السلة فارغة.']);
+        }
+        if ($detailed['has_issues']) {
+            throw ValidationException::withMessages(['cart' => 'بعض بنود السلة لم تعد متاحة؛ راجع السلة قبل التأكيد.']);
+        }
+        // Price changes are disclosed, never silently confirmed.
+        if ($detailed['has_price_changes'] && empty($data['price_change_acknowledged'])) {
+            throw ValidationException::withMessages([
+                'price_change' => 'تغيّر سعر بعض المنتجات منذ إضافتها للسلة. راجع الأسعار المحدثة ووافق عليها صراحة قبل التأكيد.',
+            ]);
+        }
+
+        $methodKeys = array_column($this->settings->paymentMethods(), 'key');
+        if (! in_array($data['payment_method'] ?? '', $methodKeys, true)) {
+            throw ValidationException::withMessages(['payment_method' => 'طريقة دفع غير متاحة حاليًا.']);
+        }
+        $this->assertFulfillmentAvailable($data['fulfillment_method'], $data['shipping_zone'] ?? null);
+
+        $minimum = $this->settings->get('minimum_order_amount');
+        if ($minimum !== null && Money::toMinor($detailed['subtotal']) < Money::toMinor((string) $minimum)) {
+            throw ValidationException::withMessages(['cart' => 'الحد الأدنى للطلب '.$minimum.' ر.س.']);
+        }
+
+        try {
+            $order = DB::transaction(function () use ($session, $data, $scopeHash, $keyHash, $fingerprint): Order {
+                $items = $this->cart->raw($session);
+                $productIds = collect(array_keys($items))->sort()->values();
+                // Lock product rows in ascending id order; verify every line
+                // before reserving any (all-or-nothing).
+                $products = Product::query()->whereIn('id', $productIds)->orderBy('id')
+                    ->lockForUpdate()->get()->keyBy('id');
+
+                $subtotalMinor = 0;
+                foreach ($items as $productId => $item) {
+                    $product = $products->get($productId);
+                    if ($product === null || ! $product->isPurchasable()) {
+                        throw ValidationException::withMessages(['cart' => 'منتج في السلة لم يعد متاحًا للشراء المباشر.']);
+                    }
+                    if ((int) $item['quantity'] > $product->availableQuantity()) {
+                        throw ValidationException::withMessages([
+                            'stock' => 'الكمية المتاحة من «'.$product->name.'» لا تكفي؛ لم يُنشأ الطلب ولم يُحجز أي بند.',
+                        ]);
+                    }
+                    $subtotalMinor += Money::toMinor((string) $product->price) * (int) $item['quantity'];
+                }
+
+                $shippingMinor = $this->shippingFeeMinor($data['fulfillment_method'], $data['shipping_zone'] ?? null);
+                [$taxMinor, $rate, $includeTax] = $this->taxMinor($subtotalMinor);
+                $totalMinor = $subtotalMinor + $shippingMinor + ($includeTax ? 0 : $taxMinor);
+
+                $order = Order::query()->create([
+                    'public_reference' => $this->newPublicReference(),
+                    'guest_name' => $data['guest_name'],
+                    'guest_phone' => GuestOrderAccess::normalizePhone($data['guest_phone']),
+                    'guest_email' => $data['guest_email'] ?? null,
+                    'guest_city' => $data['guest_city'] ?? null,
+                    'guest_address' => $data['guest_address'] ?? null,
+                    'guest_notes' => $data['guest_notes'] ?? null,
+                    'fulfillment_method' => $data['fulfillment_method'],
+                    'shipping_zone' => $data['shipping_zone'] ?? null,
+                    'status' => 'pending',
+                    'payment_status' => 'unpaid',
+                    'fulfillment_status' => 'unfulfilled',
+                    'return_status' => 'none',
+                    'reservation_status' => 'active',
+                    'payment_method' => $data['payment_method'],
+                    'currency' => (string) $this->settings->get('currency', 'SAR'),
+                    'subtotal' => Money::toDecimal($subtotalMinor),
+                    'shipping_fee' => Money::toDecimal($shippingMinor),
+                    'tax_amount' => Money::toDecimal($taxMinor),
+                    'tax_rate_percent' => $rate,
+                    'prices_include_tax' => $includeTax,
+                    'total' => Money::toDecimal($totalMinor),
+                    'reservation_expires_at' => now()->addMinutes(max(1, (int) $this->settings->get('reservation_expiry_minutes', 60))),
+                    'idempotency_scope_hash' => $scopeHash,
+                    'idempotency_key_hash' => $keyHash,
+                    'content_fingerprint' => $fingerprint,
+                    'policy_accepted_at' => now(),
+                    'policy_text_snapshot' => $this->settings->get('checkout_policy_text'),
+                ]);
+
+                foreach ($productIds as $productId) {
+                    $product = $products->get($productId);
+                    $quantity = (int) $items[$productId]['quantity'];
+                    $unitMinor = Money::toMinor((string) $product->price);
+                    $order->items()->create([
+                        'product_id' => $product->id,
+                        'sku' => $product->sku,
+                        'name' => $product->name,
+                        'unit_label' => $product->unit_label,
+                        'unit_price' => Money::toDecimal($unitMinor),
+                        'quantity' => $quantity,
+                        'line_total' => Money::toDecimal($unitMinor * $quantity),
+                    ]);
+                    $this->inventory->reserveForOrder($product, $quantity, $order);
+                }
+
+                return $order;
+            });
+        } catch (QueryException $e) {
+            // Concurrent duplicate submission lost the unique-index race:
+            // return the winner instead of creating a second order/reservation.
+            $winner = Order::query()
+                ->where('idempotency_scope_hash', $scopeHash)
+                ->where('idempotency_key_hash', $keyHash)
+                ->first();
+            if ($winner !== null) {
+                return $this->duplicateResult($winner, $fingerprint);
+            }
+            throw $e;
+        }
+
+        $guestToken = $this->guestAccess->issue($order);
+        $this->cart->clear($session);
+        $this->audit->log('order.created', $order, null, [
+            'public_reference' => $order->public_reference,
+            'total' => (string) $order->total,
+            'payment_method' => $order->payment_method,
+        ]);
+        $this->notify($order);
+
+        return ['order' => $order->fresh(['items']), 'guest_token' => $guestToken, 'duplicate' => false];
+    }
+
+    /**
+     * @return array{order: Order, guest_token: ?string, duplicate: bool}
+     */
+    private function duplicateResult(Order $existing, string $fingerprint): array
+    {
+        if (! hash_equals((string) $existing->content_fingerprint, $fingerprint)) {
+            throw ValidationException::withMessages([
+                'idempotency' => 'مفتاح عدم التكرار مستخدم لطلب مختلف المحتوى؛ حدّث الصفحة وحاول مجددًا.',
+            ]);
+        }
+
+        return ['order' => $existing->load('items'), 'guest_token' => null, 'duplicate' => true];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function fingerprint(Session $session, array $data): string
+    {
+        $items = $this->cart->raw($session);
+        ksort($items);
+        $lines = [];
+        foreach ($items as $productId => $item) {
+            $lines[] = $productId.':'.(int) $item['quantity'];
+        }
+
+        return hash('sha256', implode('|', [
+            implode(',', $lines),
+            GuestOrderAccess::normalizePhone((string) ($data['guest_phone'] ?? '')),
+            (string) ($data['fulfillment_method'] ?? ''),
+            (string) ($data['shipping_zone'] ?? ''),
+            (string) ($data['payment_method'] ?? ''),
+        ]));
+    }
+
+    private function newPublicReference(): string
+    {
+        do {
+            $reference = 'SHM-'.strtoupper(Str::random(10));
+        } while (Order::query()->where('public_reference', $reference)->exists());
+
+        return $reference;
+    }
+
+    private function assertFulfillmentAvailable(string $method, ?string $zone): void
+    {
+        if ($method === 'pickup' && ! (bool) $this->settings->get('pickup_enabled', false)) {
+            throw ValidationException::withMessages(['fulfillment_method' => 'الاستلام من المتجر غير مفعّل حاليًا.']);
+        }
+        if ($method === 'delivery') {
+            if (! (bool) $this->settings->get('delivery_enabled', false)) {
+                throw ValidationException::withMessages(['fulfillment_method' => 'التوصيل غير مفعّل حاليًا.']);
+            }
+            $zones = $this->settings->shippingZones();
+            if ($zones !== [] && ! in_array($zone, array_column($zones, 'name'), true)) {
+                throw ValidationException::withMessages(['shipping_zone' => 'اختر منطقة توصيل صالحة.']);
+            }
+        }
+    }
+
+    private function shippingFeeMinor(string $method, ?string $zone): int
+    {
+        if ($method !== 'delivery') {
+            return 0;
+        }
+        foreach ($this->settings->shippingZones() as $configured) {
+            if ($configured['name'] === $zone) {
+                return Money::toMinor($configured['fee']);
+            }
+        }
+        $fee = $this->settings->get('delivery_fee');
+
+        return $fee === null ? 0 : Money::toMinor((string) $fee);
+    }
+
+    /**
+     * @return array{int, ?string, bool, bool} tax minor, rate, includeTax, enabled
+     */
+    private function taxMinor(int $subtotalMinor): array
+    {
+        $enabled = (bool) $this->settings->get('tax_enabled', false);
+        $rate = $this->settings->get('tax_rate_percent');
+        $includeTax = (bool) $this->settings->get('prices_include_tax', false);
+        if (! $enabled || $rate === null || $rate === '') {
+            return [0, null, $includeTax, false];
+        }
+        $rate = number_format((float) $rate, 2, '.', '');
+        $tax = $includeTax
+            ? Money::includedPercent($subtotalMinor, $rate)
+            : Money::percentOf($subtotalMinor, $rate);
+
+        return [$tax, $rate, $includeTax, true];
+    }
+
+    private function notify(Order $order): void
+    {
+        // Development channels only (log/array mailer) until a real provider
+        // is configured; failures never break checkout. No guest token is
+        // ever included in a notification.
+        try {
+            $adminEmail = $this->settings->get('admin_notification_email')
+                ?? $this->settings->get('contact_email');
+            if (is_string($adminEmail) && $adminEmail !== '') {
+                Notification::route('mail', $adminEmail)->notify(new NewOrderAdminNotification($order));
+            }
+            if ($order->guest_email) {
+                Notification::route('mail', $order->guest_email)->notify(new OrderConfirmationGuestNotification($order));
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+}

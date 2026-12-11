@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Category;
 use App\Models\StorePage;
+use App\Services\CartService;
 use App\Services\StoreSettings;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -48,6 +49,7 @@ class HandleInertiaRequests extends Middleware
                 ->where('is_published', true)
                 ->orderBy('title')
                 ->get(['id', 'title', 'slug']),
+            'cartCount' => fn () => app(CartService::class)->count($request->session()),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

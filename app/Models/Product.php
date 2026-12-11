@@ -18,11 +18,11 @@ class Product extends Model
     protected $fillable = [
         'category_id', 'name', 'slug', 'sku', 'short_description', 'description',
         'specifications', 'unit_label', 'price', 'currency', 'price_type',
-        'stock_quantity', 'low_stock_threshold', 'image_path', 'status',
+        'stock_quantity', 'reserved_quantity', 'low_stock_threshold', 'image_path', 'status',
         'is_featured', 'published_at', 'meta_title', 'meta_description',
     ];
 
-    protected $appends = ['image_url'];
+    protected $appends = ['image_url', 'available_quantity'];
 
     protected function casts(): array
     {
@@ -30,6 +30,7 @@ class Product extends Model
             'specifications' => 'array',
             'price' => 'decimal:2',
             'stock_quantity' => 'integer',
+            'reserved_quantity' => 'integer',
             'low_stock_threshold' => 'integer',
             'is_featured' => 'boolean',
             'published_at' => 'datetime',
@@ -78,6 +79,26 @@ class Product extends Model
     public function scopeFeatured(Builder $query): Builder
     {
         return $query->where('is_featured', true);
+    }
+
+    /** Available to promise: on-hand minus actively reserved. */
+    public function availableQuantity(): int
+    {
+        return max(0, $this->stock_quantity - $this->reserved_quantity);
+    }
+
+    /** Only published products with an approved fixed price can be sold. */
+    public function isPurchasable(): bool
+    {
+        return $this->status === ProductStatus::Published->value
+            && $this->published_at !== null
+            && $this->price_type === 'fixed'
+            && $this->price !== null;
+    }
+
+    public function getAvailableQuantityAttribute(): int
+    {
+        return $this->availableQuantity();
     }
 
     public function getImageUrlAttribute(): ?string

@@ -102,6 +102,12 @@ function clearSearch() {
                 </form>
 
                 <div class="header-actions">
+                    <Link v-if="store.salesEnabled" href="/cart" class="header-cta">
+                        <span>السلة<span v-if="page.props.cartCount"> ({{ page.props.cartCount }})</span></span>
+                    </Link>
+                    <Link v-if="store.salesEnabled" href="/orders/track" class="header-cta">
+                        <span>تتبع طلب</span>
+                    </Link>
                     <Link href="/contact" class="header-cta">
                         <StoreIcon name="message" :size="17" />
                         <span>استفسر الآن</span>
