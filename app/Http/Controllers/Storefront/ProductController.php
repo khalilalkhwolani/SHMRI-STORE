@@ -37,7 +37,11 @@ class ProductController
 
         return Inertia::render('Products/Index', [
             'products' => $query->paginate(12)->withQueryString(),
-            'categories' => Category::query()->active()->orderBy('sort_order')->get(['id', 'name', 'slug']),
+            'categories' => Category::query()
+                ->active()
+                ->withCount(['products' => fn ($builder) => $builder->published()])
+                ->orderBy('sort_order')
+                ->get(['id', 'name', 'slug']),
             'filters' => $request->only(['q', 'category', 'sort']),
         ]);
     }
@@ -64,7 +68,11 @@ class ProductController
 
         return Inertia::render('Products/Index', [
             'products' => $products,
-            'categories' => Category::query()->active()->orderBy('sort_order')->get(['id', 'name', 'slug']),
+            'categories' => Category::query()
+                ->active()
+                ->withCount(['products' => fn ($builder) => $builder->published()])
+                ->orderBy('sort_order')
+                ->get(['id', 'name', 'slug']),
             'filters' => ['category' => $category->slug],
             'heading' => $category->name,
         ]);

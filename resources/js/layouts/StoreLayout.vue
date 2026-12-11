@@ -1,23 +1,31 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import StoreIcon from '../components/StoreIcon.vue';
+import type { SharedPageProps, StoreInfo } from '../types/store';
 
-type SharedPageProps = {
-    flash?: { success?: string; error?: string };
-    store?: {
-        name?: string;
-        englishName?: string;
-        currency?: string;
-        mode?: string;
-        salesEnabled?: boolean;
-        contact?: { phone?: string | null; email?: string | null; address?: string | null };
-    };
-};
-type StoreInfo = NonNullable<SharedPageProps['store']>;
 const page = usePage<SharedPageProps>();
 const search = ref('');
 const mobileOpen = ref(false);
-const flash = computed(() => page.props.flash?.success as string | undefined);
+const dismissedFlash = ref<string | null>(null);
+
+const flashSuccess = computed(() => {
+    const val = page.props.flash?.success ?? null;
+    return val && val !== dismissedFlash.value ? val : null;
+});
+
+const flashError = computed(() => {
+    const val = page.props.flash?.error ?? null;
+    return val && val !== dismissedFlash.value ? val : null;
+});
+
+watch(
+    () => [page.props.flash?.success, page.props.flash?.error],
+    () => {
+        dismissedFlash.value = null;
+    },
+);
+
 const store = computed<StoreInfo>(() => page.props.store ?? {
     name: 'الشمري للبلاستيك',
     englishName: 'AL SHAMRI PLASTIC',
@@ -26,11 +34,22 @@ const store = computed<StoreInfo>(() => page.props.store ?? {
     salesEnabled: false,
     contact: { phone: null, email: null, address: null },
 });
-const currentUrl = computed(() => page.url);
+
+const navCategories = computed(() => page.props.navCategories ?? []);
+const policyPages = computed(() => page.props.policyPages ?? []);
+const currentUrl = computed(() => page.url.split('?')[0]);
 
 function submitSearch() {
-    router.get('/products', { q: search.value }, { preserveState: true, replace: true });
+    const q = search.value.trim();
+    router.get('/products', q ? { q } : {}, { preserveState: true, replace: true });
     mobileOpen.value = false;
+}
+
+function clearSearch() {
+    search.value = '';
+    if (currentUrl.value === '/products') {
+        router.get('/products', {}, { preserveState: true, replace: true });
+    }
 }
 </script>
 
@@ -39,70 +58,198 @@ function submitSearch() {
         <meta name="theme-color" content="#006638">
         <meta name="description" content="متجر الشمري للبلاستيك والورقيات ومواد التعبئة والتغليف في المملكة العربية السعودية.">
     </Head>
+
     <div class="site-shell" dir="rtl">
         <div class="top-strip">
             <div class="container top-strip__inner">
-                <span>منتجات البلاستيك والورقيات ومواد التعبئة والتغليف</span>
-                <span class="top-strip__english">AL SHAMRI PLASTIC</span>
+                <span class="top-strip__tagline">
+                    <StoreIcon name="sparkles" :size="14" />
+                    <span>منتجات البلاستيك والورقيات ومواد التعبئة والتغليف</span>
+                </span>
+                <span class="top-strip__meta">
+                    <span class="top-strip__market">المملكة العربية السعودية · <bdi dir="ltr">{{ store.currency || 'SAR' }}</bdi></span>
+                    <span class="top-strip__english" dir="ltr">AL SHAMRI PLASTIC</span>
+                </span>
             </div>
         </div>
+
         <header class="site-header">
             <div class="container header-main">
                 <Link href="/" class="brand" aria-label="الشمري للبلاستيك - الرئيسية">
-                    <img src="/brand/al-shamri-logo-v2.svg" alt="مؤسسة سعود الشمري للبلاستيك">
+                    <img src="/brand/al-shamri-logo-v2.svg" alt="مؤسسة سعود الشمري للبلاستيك" width="176" height="89">
                 </Link>
+
                 <form class="header-search" role="search" @submit.prevent="submitSearch">
-                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-                    <input v-model="search" type="search" placeholder="ابحث عن منتج أو تصنيف..." aria-label="ابحث عن منتج">
-                    <button type="submit">بحث</button>
+                    <span class="header-search__icon">
+                        <StoreIcon name="search" :size="18" />
+                    </span>
+                    <input
+                        v-model="search"
+                        type="search"
+                        placeholder="ابحث باسم المنتج أو التصنيف أو رمز SKU..."
+                        aria-label="ابحث عن منتج"
+                    >
+                    <button
+                        v-if="search"
+                        type="button"
+                        class="header-search__clear"
+                        aria-label="مسح البحث"
+                        @click="clearSearch"
+                    >
+                        <StoreIcon name="x" :size="15" />
+                    </button>
+                    <button type="submit" class="header-search__submit">بحث</button>
                 </form>
-                <button class="mobile-menu-button" type="button" :aria-expanded="mobileOpen" aria-label="فتح القائمة" @click="mobileOpen = !mobileOpen">
-                    <span></span><span></span><span></span>
-                </button>
+
+                <div class="header-actions">
+                    <Link href="/contact" class="header-cta">
+                        <StoreIcon name="message" :size="17" />
+                        <span>استفسر الآن</span>
+                    </Link>
+                    <button
+                        class="mobile-menu-button"
+                        type="button"
+                        :aria-expanded="mobileOpen"
+                        :aria-label="mobileOpen ? 'إغلاق القائمة' : 'فتح القائمة'"
+                        @click="mobileOpen = !mobileOpen"
+                    >
+                        <StoreIcon :name="mobileOpen ? 'x' : 'menu'" :size="20" />
+                    </button>
+                </div>
             </div>
+
             <div class="nav-border">
                 <nav class="container main-nav" aria-label="التنقل الرئيسي">
                     <Link href="/" :class="{ active: currentUrl === '/' }">الرئيسية</Link>
-                    <Link href="/products" :class="{ active: currentUrl.startsWith('/products') }">المنتجات</Link>
-                    <Link href="/about">من نحن</Link>
-                    <Link href="/contact">تواصل معنا</Link>
+                    <Link href="/products" :class="{ active: currentUrl === '/products' }">المنتجات</Link>
+                    <Link
+                        v-for="cat in navCategories"
+                        :key="cat.id"
+                        :href="`/categories/${cat.slug}`"
+                        :class="{ active: currentUrl === `/categories/${cat.slug}` }"
+                    >
+                        {{ cat.name }}
+                    </Link>
+                    <Link href="/about" :class="{ active: currentUrl === '/about' }">من نحن</Link>
+                    <Link href="/contact" :class="{ active: currentUrl === '/contact' }">تواصل معنا</Link>
                 </nav>
             </div>
+
             <nav v-if="mobileOpen" class="mobile-nav" aria-label="قائمة الجوال">
-                <Link href="/" @click="mobileOpen = false">الرئيسية</Link>
-                <Link href="/products" @click="mobileOpen = false">المنتجات</Link>
-                <Link href="/about" @click="mobileOpen = false">من نحن</Link>
-                <Link href="/contact" @click="mobileOpen = false">تواصل معنا</Link>
-                <form class="mobile-search" @submit.prevent="submitSearch"><input v-model="search" placeholder="ابحث عن منتج"><button type="submit">بحث</button></form>
+                <form class="mobile-search" @submit.prevent="submitSearch">
+                    <input v-model="search" type="search" placeholder="ابحث عن منتج أو رمز..." aria-label="ابحث عن منتج">
+                    <button type="submit">بحث</button>
+                </form>
+                <Link href="/" :class="{ active: currentUrl === '/' }" @click="mobileOpen = false">الرئيسية</Link>
+                <Link href="/products" :class="{ active: currentUrl === '/products' }" @click="mobileOpen = false">المنتجات</Link>
+                <Link
+                    v-for="cat in navCategories"
+                    :key="`m-${cat.id}`"
+                    :href="`/categories/${cat.slug}`"
+                    class="mobile-nav__sub"
+                    @click="mobileOpen = false"
+                >
+                    {{ cat.name }}
+                </Link>
+                <Link href="/about" :class="{ active: currentUrl === '/about' }" @click="mobileOpen = false">من نحن</Link>
+                <Link href="/contact" :class="{ active: currentUrl === '/contact' }" @click="mobileOpen = false">تواصل معنا</Link>
             </nav>
         </header>
 
-        <div v-if="flash" class="container flash-message" role="status">{{ flash }}</div>
-        <main><slot /></main>
+        <div v-if="flashSuccess" class="container flash-wrap" role="status">
+            <div class="flash-message flash-message--success">
+                <span class="flash-message__body">
+                    <StoreIcon name="check-circle" :size="18" />
+                    <span>{{ flashSuccess }}</span>
+                </span>
+                <button type="button" class="flash-message__close" aria-label="إغلاق التنبيه" @click="dismissedFlash = flashSuccess">
+                    <StoreIcon name="x" :size="16" />
+                </button>
+            </div>
+        </div>
+
+        <div v-if="flashError" class="container flash-wrap" role="alert">
+            <div class="flash-message flash-message--error">
+                <span class="flash-message__body">
+                    <StoreIcon name="alert-circle" :size="18" />
+                    <span>{{ flashError }}</span>
+                </span>
+                <button type="button" class="flash-message__close" aria-label="إغلاق التنبيه" @click="dismissedFlash = flashError">
+                    <StoreIcon name="x" :size="16" />
+                </button>
+            </div>
+        </div>
+
+        <main class="site-main"><slot /></main>
 
         <footer class="site-footer">
             <div class="container footer-grid">
                 <div class="footer-brand">
-                    <img src="/brand/al-shamri-logo-v2.svg" alt="الشمري للبلاستيك">
-                    <p>منتجات البلاستيك والورقيات ومواد التعبئة والتغليف.</p>
+                    <img src="/brand/al-shamri-logo-v2.svg" alt="مؤسسة سعود الشمري للبلاستيك" width="180" height="91">
+                    <p>متجر متخصص في منتجات البلاستيك والورقيات ومواد التعبئة والتغليف داخل المملكة العربية السعودية.</p>
+                    <div class="footer-badges">
+                        <span class="footer-pill">العملة: <bdi dir="ltr">{{ store.currency || 'SAR' }}</bdi></span>
+                        <span class="footer-pill">نظام الكتالوج والاستفسار</span>
+                    </div>
                 </div>
-                <div>
+
+                <div class="footer-col">
                     <h3>روابط سريعة</h3>
-                    <Link href="/products">المنتجات</Link>
+                    <Link href="/">الرئيسية</Link>
+                    <Link href="/products">جميع المنتجات</Link>
                     <Link href="/about">من نحن</Link>
                     <Link href="/contact">تواصل معنا</Link>
+                    <Link v-for="policy in policyPages" :key="`p-${policy.id}`" :href="`/policies/${policy.slug}`">
+                        {{ policy.title }}
+                    </Link>
                 </div>
-                <div>
-                    <h3>معلومات المتجر</h3>
-                    <p>السوق المستهدف: المملكة العربية السعودية</p>
-                    <p>العملة: {{ store.currency || 'SAR' }}</p>
-                    <p v-if="store.contact?.phone">الهاتف: {{ store.contact.phone }}</p>
-                    <p v-if="store.contact?.email">البريد: {{ store.contact.email }}</p>
-                    <p v-if="store.contact?.address">العنوان: {{ store.contact.address }}</p>
-                    <p v-if="!store.contact?.phone && !store.contact?.email && !store.contact?.address" class="footer-muted">سيتم إضافة بيانات التواصل الرسمية بعد اعتمادها.</p>
+
+                <div class="footer-col">
+                    <h3>التصنيفات</h3>
+                    <template v-if="navCategories.length">
+                        <Link v-for="cat in navCategories" :key="`f-${cat.id}`" :href="`/categories/${cat.slug}`">
+                            {{ cat.name }}
+                        </Link>
+                    </template>
+                    <template v-else>
+                        <Link href="/products">تصفح الكتالوج</Link>
+                        <Link href="/contact">طلب عرض سعر</Link>
+                    </template>
+                </div>
+
+                <div class="footer-col">
+                    <h3>معلومات التواصل</h3>
+                    <p class="footer-meta-item">
+                        <StoreIcon name="map-pin" :size="15" />
+                        <span>المملكة العربية السعودية</span>
+                    </p>
+                    <p v-if="store.contact?.phone" class="footer-meta-item">
+                        <StoreIcon name="phone" :size="15" />
+                        <bdi dir="ltr">{{ store.contact.phone }}</bdi>
+                    </p>
+                    <p v-if="store.contact?.email" class="footer-meta-item">
+                        <StoreIcon name="mail" :size="15" />
+                        <bdi dir="ltr">{{ store.contact.email }}</bdi>
+                    </p>
+                    <p v-if="store.contact?.address" class="footer-meta-item">
+                        <StoreIcon name="info" :size="15" />
+                        <span>{{ store.contact.address }}</span>
+                    </p>
+                    <p
+                        v-if="!store.contact?.phone && !store.contact?.email && !store.contact?.address"
+                        class="footer-muted"
+                    >
+                        ستُضاف بيانات الهاتف والعنوان الرسمية بعد اعتمادها من المؤسسة.
+                    </p>
                 </div>
             </div>
-            <div class="footer-bottom"><div class="container"><span>© {{ new Date().getFullYear() }} الشمري للبلاستيك</span><span>SHMRI — AL SHAMRI PLASTIC</span></div></div>
+
+            <div class="footer-bottom">
+                <div class="container footer-bottom__inner">
+                    <span>© {{ new Date().getFullYear() }} مؤسسة سعود الشمري للبلاستيك — جميع الحقوق محفوظة</span>
+                    <span class="footer-bottom__en" dir="ltr">SHMRI — AL SHAMRI PLASTIC</span>
+                </div>
+            </div>
         </footer>
     </div>
 </template>

@@ -1,24 +1,76 @@
 <script setup lang="ts">
+import { Head, Link, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import StoreLayout from '../../layouts/StoreLayout.vue';
-import { Head, useForm, Link } from '@inertiajs/vue3';
+import InquiryForm from '../../components/InquiryForm.vue';
+import StoreIcon from '../../components/StoreIcon.vue';
+import type { SharedPageProps } from '../../types/store';
 
 defineOptions({ layout: StoreLayout });
-const form = useForm({ name: '', phone: '', email: '', quantity: '', message: '', website: '' });
-function submit() { form.post('/inquiries', { preserveScroll: true, onSuccess: () => form.reset() }); }
+
+const page = usePage<SharedPageProps>();
+const contact = computed(() => page.props.store?.contact);
+const hasOfficialContact = computed(() => Boolean(contact.value?.phone || contact.value?.email || contact.value?.address));
 </script>
 
 <template>
     <Head title="تواصل معنا" />
-    <section class="page-intro"><div class="container"><div class="breadcrumbs"><Link href="/">الرئيسية</Link><span>/</span><span>تواصل معنا</span></div><span class="section-kicker">نحن هنا للمساعدة</span><h1>تواصل مع المؤسسة</h1><p>أرسل استفسارك وسنحتفظ به لمراجعته من قبل فريق المؤسسة.</p></div></section>
-    <section class="section-block"><div class="container contact-layout"><div class="contact-copy"><h2>هل تبحث عن منتج أو تحتاج إلى عرض سعر؟</h2><p>اكتب تفاصيل طلبك ووسيلة التواصل المناسبة. ستظهر بيانات الهاتف والعنوان الرسمية هنا بعد اعتمادها وإضافتها من إدارة المتجر.</p><div class="contact-note">لا يتم عرض أي رقم هاتف أو عنوان غير معتمد.</div></div>
-        <form class="inquiry-form contact-form" @submit.prevent="submit">
-            <label>الاسم الكامل<input v-model="form.name" required maxlength="120" autocomplete="name"><small v-if="form.errors.name" class="field-error">{{ form.errors.name }}</small></label>
-            <label>رقم التواصل<input v-model="form.phone" required maxlength="30" autocomplete="tel"><small v-if="form.errors.phone" class="field-error">{{ form.errors.phone }}</small></label>
-            <label>البريد الإلكتروني (اختياري)<input v-model="form.email" type="email" maxlength="190" autocomplete="email"></label>
-            <label>الكمية المطلوبة (اختياري)<input v-model="form.quantity" type="number" min="1" max="1000000"></label>
-            <label class="full-field">الرسالة<textarea v-model="form.message" rows="4" maxlength="3000"></textarea></label>
-            <input v-model="form.website" class="honeypot" tabindex="-1" autocomplete="off" aria-hidden="true">
-            <button class="button button-primary" type="submit" :disabled="form.processing">{{ form.processing ? 'جارٍ الإرسال...' : 'إرسال الاستفسار' }}</button>
-        </form>
-    </div></section>
+
+    <section class="page-intro">
+        <div class="container">
+            <div class="breadcrumbs">
+                <Link href="/">الرئيسية</Link>
+                <span>/</span>
+                <span>تواصل معنا</span>
+            </div>
+            <span class="section-kicker">نحن هنا للمساعدة</span>
+            <h1>تواصل مع المؤسسة</h1>
+            <p>أرسل استفسارك وسيتولى فريق المؤسسة مراجعته والرد عليك بوضوح.</p>
+        </div>
+    </section>
+
+    <section class="section-block">
+        <div class="container contact-layout">
+            <div class="contact-copy">
+                <span class="section-kicker">استفسار أو عرض سعر</span>
+                <h2>هل تبحث عن منتج أو كمية محددة؟</h2>
+                <p>
+                    اكتب بيانات التواصل والكمية أو المواصفات المطلوبة في النموذج المجاور، وسيُحفظ الاستفسار مباشرة لمراجعته من الإدارة.
+                </p>
+
+                <div class="contact-guide-card">
+                    <h3>لتسريع الرد على استفسارك:</h3>
+                    <ul>
+                        <li><StoreIcon name="check" :size="15" /><span>اذكر اسم المنتج أو رمز <bdi dir="ltr">SKU</bdi> إن كان متوفرًا.</span></li>
+                        <li><StoreIcon name="check" :size="15" /><span>حدّد الكمية التقريبية أو وحدة التعبئة المطلوبة.</span></li>
+                        <li><StoreIcon name="check" :size="15" /><span>تحقق من صحة رقم الجوال للتواصل معك.</span></li>
+                    </ul>
+                </div>
+
+                <div v-if="hasOfficialContact" class="contact-channels">
+                    <div v-if="contact?.phone" class="contact-channel-item">
+                        <StoreIcon name="phone" :size="17" />
+                        <bdi dir="ltr">{{ contact.phone }}</bdi>
+                    </div>
+                    <div v-if="contact?.email" class="contact-channel-item">
+                        <StoreIcon name="mail" :size="17" />
+                        <bdi dir="ltr">{{ contact.email }}</bdi>
+                    </div>
+                    <div v-if="contact?.address" class="contact-channel-item">
+                        <StoreIcon name="map-pin" :size="17" />
+                        <span>{{ contact.address }}</span>
+                    </div>
+                </div>
+
+                <div v-else class="contact-note">
+                    <StoreIcon name="info" :size="16" />
+                    <span>ستُعرض أرقام الهاتف والعنوان الرسمية هنا فور اعتمادها من إدارة المؤسسة.</span>
+                </div>
+            </div>
+
+            <div class="contact-form-card">
+                <InquiryForm :message-rows="4" />
+            </div>
+        </div>
+    </section>
 </template>

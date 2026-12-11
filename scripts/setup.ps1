@@ -72,6 +72,9 @@ Write-Host 'Running database migrations...' -ForegroundColor Green
 php artisan migrate --force
 if ($LASTEXITCODE -ne 0) { throw 'Database migrations failed. Verify the database, role, password, and pdo_pgsql extension.' }
 
+php artisan filament:assets
+if ($LASTEXITCODE -ne 0) { throw 'Could not publish Filament assets.' }
+
 php artisan storage:link
 if ($LASTEXITCODE -ne 0) { throw 'Could not create the public storage link.' }
 

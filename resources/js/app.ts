@@ -1,8 +1,9 @@
 import '../css/app.css';
-import { createApp, h, type Component } from 'vue';
+import { createApp, h, type DefineComponent } from 'vue';
 import { createInertiaApp } from '@inertiajs/vue3';
 
-const pages = import.meta.glob('./pages/**/*.vue', { eager: true }) as Record<string, { default: Component }>;
+// Inertia's ComponentResolver expects DefineComponent; eager glob modules expose it on .default.
+const pages = import.meta.glob('./pages/**/*.vue', { eager: true }) as Record<string, { default: DefineComponent }>;
 
 createInertiaApp({
     title: (title) => title ? `${title} | الشمري للبلاستيك` : 'الشمري للبلاستيك',

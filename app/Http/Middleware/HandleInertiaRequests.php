@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Category;
+use App\Models\StorePage;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -27,6 +29,15 @@ class HandleInertiaRequests extends Middleware
                 'salesEnabled' => (bool) config('store.sales_enabled'),
                 'contact' => config('store.contact'),
             ],
+            'navCategories' => fn () => Category::query()
+                ->active()
+                ->orderBy('sort_order')
+                ->limit(6)
+                ->get(['id', 'name', 'slug']),
+            'policyPages' => fn () => StorePage::query()
+                ->where('is_published', true)
+                ->orderBy('title')
+                ->get(['id', 'title', 'slug']),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

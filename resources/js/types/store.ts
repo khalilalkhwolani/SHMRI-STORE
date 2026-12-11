@@ -4,6 +4,15 @@ export type Category = {
     slug: string;
     description?: string | null;
     image_path?: string | null;
+    products_count?: number;
+};
+
+export type Banner = {
+    id: number;
+    title: string;
+    subtitle?: string | null;
+    image_url?: string | null;
+    link_url?: string | null;
 };
 
 export type Product = {
@@ -37,4 +46,28 @@ export type Paginated<T> = {
     current_page: number;
     last_page: number;
     total: number;
+};
+
+export type StoreInfo = {
+    name?: string;
+    englishName?: string;
+    currency?: string;
+    mode?: string;
+    salesEnabled?: boolean;
+    contact?: {
+        phone?: string | null;
+        email?: string | null;
+        address?: string | null;
+    };
+};
+
+export type SharedPageProps = {
+    appName?: string;
+    store?: StoreInfo;
+    navCategories?: Array<Pick<Category, 'id' | 'name' | 'slug'>>;
+    policyPages?: Array<{ id: number; title: string; slug: string }>;
+    flash?: {
+        success?: string | null;
+        error?: string | null;
+    };
 };

@@ -2,26 +2,19 @@
 
 **Package:** V1 source foundation — Windows native setup variant.
 
-## Implemented in source
-- Laravel application skeleton and configuration.
-- Vue 3 + TypeScript + Inertia storefront pages.
-- Filament admin panel resources for products, categories, inquiries, stock movements, pages and banners.
-- PostgreSQL migrations for current application and Laravel runtime tables.
-- Product publishing, search/filter/sort and detail page.
-- Public inquiry submission with validation and rate limiting.
-- Stock adjustment service with transaction, row lock and stock movement record.
-- Interactive owner-account creation command.
-- Pest, Playwright and GitHub Actions configuration.
-- SHMRI brand assets and the earlier responsive HTML prototype.
-- Native Windows local setup scripts; no Docker dependency for local development.
+## Implemented & Verified Locally
+- Laravel 13 application skeleton and configuration (`composer.lock` and `package-lock.json` generated).
+- Redesigned Arabic-first RTL Vue 3 + TypeScript + Inertia 3 storefront (`Home`, `Products/Index`, `Products/Show`, `Content/About`, `Content/Contact`, `Content/Policy`) with unified SVG icon system (`StoreIcon`), `HeroVisual`, `ProductPlaceholder`, `ProductCard`, `InquiryForm`, and responsive CSS design system (`320px`–`1440px+`).
+- Dynamic Inertia shared navigation categories (`navCategories`), published policy links (`policyPages`), and published product counts per category.
+- Filament 5 admin panel resources for products, categories, inquiries, stock movements, pages and banners (`AdminPanelProvider` updated for Filament 5 compatibility; `filament:assets` published).
+- PostgreSQL 18 migrations applied cleanly (`9` migrations) and verified locally.
+- Storefront routes, product publishing rules, inquiry submission, stock service, database constraints, and `sitemap.xml` verified with Pest (`10 passed, 106 assertions`), `vue-tsc --noEmit`, `vite build`, and live HTTP checks on `127.0.0.1:8000`.
+- `sitemap.blade.php` XML declaration updated to avoid Blade/PHP short-open-tag issues.
 
-## Not yet verified on the user's PC
-- Composer dependency resolution and lockfile generation.
-- npm dependency resolution and lockfile generation.
-- Laravel boot and Filament admin runtime.
-- PostgreSQL migrations on the user's local service.
-- Pest, Pint, TypeScript, Vite build and Playwright execution.
-- Browser responsiveness at all target widths.
+## Pending Local / Pre-launch Verification
+- Interactive owner account creation (`php artisan shmri:create-admin`) and authenticated Filament CRUD walkthrough.
+- Browser visual responsiveness verification across target widths (`320px`–`1440px`) and Playwright E2E execution (`npx playwright install chromium` + `npm run test:e2e`).
+- Full-repository `vendor/bin/pint --test` formatting cleanup on baseline files.
 
 ## Deferred / not implemented in V1
 - Shopping cart and checkout.
@@ -36,6 +29,3 @@
 
 ## Safe configuration
 `STORE_MODE=inquiry` and `STORE_SALES_ENABLED=false`. Do not enable real sales until checkout, orders, payment, shipping and tax requirements have been implemented, tested, and approved.
-
-## Dependency/runtime status
-`composer.json` supports PHP `^8.3`, matching the user's PHP 8.3.16 CLI. Runtime verification still needs to be performed on the user's Windows machine.
