@@ -1,5 +1,7 @@
 # قائمة التحقق التنظيمية — السعودية
 
+> This checklist is the detailed gate for production activation, referenced by `COMPLIANCE.md` (summary) and by the implementation plan's activation phase. It blocks activation, not development or testing.
+
 > هذه وثيقة متابعة تقنية وليست رأيًا قانونيًا أو تأكيدًا بأن المؤسسة مستوفية لكل المتطلبات. صاحب المؤسسة مسؤول عن صحة المستندات والتراخيص والبيانات، والمطور مسؤول عن تنفيذ المتطلبات التقنية التي يتم اعتمادها وتوثيقها.
 
 ## مسؤولية صاحب المؤسسة

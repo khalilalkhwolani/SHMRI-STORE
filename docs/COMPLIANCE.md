@@ -11,6 +11,18 @@
 The merchant owns commercial/legal facts, registrations, licensing, product eligibility, and policy approval. The development team implements the technical controls and integrations based on verified information and approved requirements.
 
 ## Release blockers
+These blockers gate production activation only. They do not block building and
+testing the commerce flow (cart, guest checkout, orders, payment structure with
+the Fake Provider) in development. Legal and commercial responsibility rests
+with the merchant owner; engineering is responsible for implementing the
+technical controls and integrations. Owner decisions do not override mandatory
+regulatory requirements or mandatory security controls. No cancellation/returns
+policy may conflict with consumer rights; official Saudi sources are checked
+before activation and no unverified compliance is claimed. Personal-data
+protection applies to the current inquiry mode as well. A prepared production
+environment (security hardening, backup and tested restore) is a precondition
+for activating any real commercial operation.
+
 Before enabling direct commerce, obtain and verify applicable evidence for:
 1. Commercial registration and business activity.
 2. E-commerce store documentation and domain ownership requirements.

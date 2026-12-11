@@ -1,3 +1,4 @@
+%% Current state (Implemented) at codex/complete-shmri-store-v1 — updated in the same commit as each slice; not the final V1 target design. Orders entities are Designed (see DATABASE-DESIGN) and added with the orders slice.
 erDiagram
     USERS ||--o{ STOCK_MOVEMENTS : records
     CATEGORIES ||--o{ PRODUCTS : classifies
@@ -16,8 +17,10 @@ erDiagram
       bigint id PK
       string name
       string slug UK
+      text description
       boolean is_active
       int sort_order
+      timestamp deleted_at
     }
     PRODUCTS {
       bigint id PK
@@ -25,10 +28,17 @@ erDiagram
       string name
       string slug UK
       string sku UK
+      string unit_label
       decimal price
+      string currency
       string price_type
       int stock_quantity
+      int low_stock_threshold
+      string image_path
       string status
+      boolean is_featured
+      timestamp published_at
+      timestamp deleted_at
     }
     INQUIRIES {
       bigint id PK
@@ -45,6 +55,7 @@ erDiagram
       bigint user_id FK
       string type
       int quantity_delta
+      string reference
       string note
     }
 
