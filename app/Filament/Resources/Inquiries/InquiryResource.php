@@ -5,6 +5,9 @@ namespace App\Filament\Resources\Inquiries;
 use App\Filament\Resources\Inquiries\Pages\EditInquiry;
 use App\Filament\Resources\Inquiries\Pages\ListInquiries;
 use App\Models\Inquiry;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -18,11 +21,18 @@ use Filament\Tables\Table;
 class InquiryResource extends Resource
 {
     protected static ?string $model = Inquiry::class;
+
     protected static ?string $navigationLabel = 'الاستفسارات';
+
     protected static ?string $modelLabel = 'استفسار';
+
     protected static ?string $pluralModelLabel = 'الاستفسارات';
-    protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-chat-bubble-left-right';
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-chat-bubble-left-right';
+
     protected static ?int $navigationSort = 3;
+
+    protected static string|\UnitEnum|null $navigationGroup = 'العمليات';
 
     public static function form(Schema $schema): Schema
     {
@@ -59,7 +69,12 @@ class InquiryResource extends Resource
             SelectFilter::make('status')->label('الحالة')->options([
                 'new' => 'جديد', 'in_progress' => 'قيد المتابعة', 'answered' => 'تم الرد', 'closed' => 'مغلق',
             ]),
-        ])->recordActions([EditAction::make()->label('متابعة')])->defaultSort('created_at', 'desc');
+        ])->recordActions([
+            EditAction::make()->label('متابعة'),
+            DeleteAction::make()->label('حذف')->requiresConfirmation(),
+        ])->toolbarActions([
+            BulkActionGroup::make([DeleteBulkAction::make()->label('حذف المحدد')]),
+        ])->defaultSort('created_at', 'desc');
     }
 
     public static function getPages(): array

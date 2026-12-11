@@ -20,11 +20,18 @@ use Filament\Tables\Table;
 class BannerResource extends Resource
 {
     protected static ?string $model = Banner::class;
+
     protected static ?string $navigationLabel = 'البنرات';
+
     protected static ?string $modelLabel = 'بنر';
+
     protected static ?string $pluralModelLabel = 'البنرات';
-    protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-photo';
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-photo';
+
     protected static ?int $navigationSort = 6;
+
+    protected static string|\UnitEnum|null $navigationGroup = 'المحتوى';
 
     public static function form(Schema $schema): Schema
     {

@@ -15,6 +15,14 @@ export type Banner = {
     link_url?: string | null;
 };
 
+export type ProductImage = {
+    id: number;
+    image_path: string;
+    image_url?: string | null;
+    alt_text?: string | null;
+    sort_order: number;
+};
+
 export type Product = {
     id: number;
     name: string;
@@ -32,6 +40,9 @@ export type Product = {
     status: string;
     is_featured: boolean;
     category?: Category | null;
+    images?: ProductImage[];
+    meta_title?: string | null;
+    meta_description?: string | null;
 };
 
 export type PaginationLink = {
@@ -54,6 +65,8 @@ export type StoreInfo = {
     currency?: string;
     mode?: string;
     salesEnabled?: boolean;
+    inquiryEnabled?: boolean;
+    legalName?: string | null;
     contact?: {
         phone?: string | null;
         email?: string | null;

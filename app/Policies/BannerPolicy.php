@@ -9,31 +9,41 @@ class BannerPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->is_active;
+        return $user->hasAnyRole(User::ROLES);
     }
 
     public function view(User $user, Banner $banner): bool
     {
-        return $user->is_active;
+        return $user->hasAnyRole(User::ROLES);
     }
 
     public function create(User $user): bool
     {
-        return $user->is_active && in_array($user->role, ['owner', 'admin', 'staff'], true);
+        return $user->hasAnyRole(User::ROLES);
     }
 
     public function update(User $user, Banner $banner): bool
     {
-        return $this->create($user);
+        return $user->hasAnyRole(User::ROLES);
     }
 
     public function delete(User $user, Banner $banner): bool
     {
-        return $user->is_active && in_array($user->role, ['owner', 'admin'], true);
+        return $user->hasAnyRole(['owner', 'admin']);
     }
 
     public function deleteAny(User $user): bool
     {
-        return $user->is_active && in_array($user->role, ['owner', 'admin'], true);
+        return $user->hasAnyRole(['owner', 'admin']);
+    }
+
+    public function restore(User $user, Banner $banner): bool
+    {
+        return $user->hasAnyRole(['owner', 'admin']);
+    }
+
+    public function forceDelete(User $user, Banner $banner): bool
+    {
+        return $user->isOwner();
     }
 }

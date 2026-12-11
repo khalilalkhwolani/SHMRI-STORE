@@ -7,7 +7,9 @@ defineOptions({ layout: StoreLayout });
 </script>
 
 <template>
-    <Head title="من نحن" />
+    <Head title="من نحن">
+        <meta name="description" content="مؤسسة سعود الشمري للبلاستيك — منتجات البلاستيك والورقيات ومواد التعبئة والتغليف في السعودية." />
+    </Head>
 
     <section class="page-intro">
         <div class="container">

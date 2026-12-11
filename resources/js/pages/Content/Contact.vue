@@ -11,10 +11,13 @@ defineOptions({ layout: StoreLayout });
 const page = usePage<SharedPageProps>();
 const contact = computed(() => page.props.store?.contact);
 const hasOfficialContact = computed(() => Boolean(contact.value?.phone || contact.value?.email || contact.value?.address));
+const inquiryEnabled = computed(() => page.props.store?.inquiryEnabled !== false);
 </script>
 
 <template>
-    <Head title="تواصل معنا" />
+    <Head title="تواصل معنا">
+        <meta name="description" content="تواصل مع مؤسسة الشمري للبلاستيك للاستفسار عن المنتجات وعروض الأسعار." />
+    </Head>
 
     <section class="page-intro">
         <div class="container">
@@ -68,8 +71,11 @@ const hasOfficialContact = computed(() => Boolean(contact.value?.phone || contac
                 </div>
             </div>
 
-            <div class="contact-form-card">
+            <div v-if="inquiryEnabled" class="contact-form-card">
                 <InquiryForm :message-rows="4" />
+            </div>
+            <div v-else class="contact-form-card">
+                <p>المتجر في وضع عرض الكتالوج حاليًا؛ نموذج الاستفسارات غير مفعّل.</p>
             </div>
         </div>
     </section>

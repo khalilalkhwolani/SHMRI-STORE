@@ -9,26 +9,31 @@ class InquiryPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->is_active;
+        return $user->hasAnyRole(User::ROLES);
     }
 
     public function view(User $user, Inquiry $inquiry): bool
     {
-        return $user->is_active;
+        return $user->hasAnyRole(User::ROLES);
+    }
+
+    public function create(User $user): bool
+    {
+        return false;
     }
 
     public function update(User $user, Inquiry $inquiry): bool
     {
-        return $user->is_active && in_array($user->role, ['owner', 'admin', 'staff'], true);
+        return $user->hasAnyRole(User::ROLES);
     }
 
     public function delete(User $user, Inquiry $inquiry): bool
     {
-        return $user->is_active && in_array($user->role, ['owner', 'admin'], true);
+        return $user->hasAnyRole(['owner', 'admin']);
     }
 
     public function deleteAny(User $user): bool
     {
-        return $user->is_active && in_array($user->role, ['owner', 'admin'], true);
+        return $user->hasAnyRole(['owner', 'admin']);
     }
 }

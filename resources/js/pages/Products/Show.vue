@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { Head, Link, usePage } from '@inertiajs/vue3';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import StoreLayout from '../../layouts/StoreLayout.vue';
 import ProductCard from '../../components/ProductCard.vue';
 import ProductPlaceholder from '../../components/ProductPlaceholder.vue';
 import InquiryForm from '../../components/InquiryForm.vue';
 import StoreIcon from '../../components/StoreIcon.vue';
-import type { Product } from '../../types/store';
+import type { Product, SharedPageProps } from '../../types/store';
 import { formatMoney } from '../../utils/store';
 
 defineOptions({ layout: StoreLayout });
@@ -18,6 +18,55 @@ const props = defineProps<{
 
 const copiedSku = ref(false);
 const lightboxOpen = ref(false);
+
+const page = usePage<SharedPageProps>();
+const inquiryEnabled = computed(() => page.props.store?.inquiryEnabled !== false);
+
+const gallery = computed(() => {
+    const items: Array<{ url: string; alt: string }> = [];
+    if (props.product.image_url) {
+        items.push({ url: props.product.image_url, alt: props.product.name });
+    }
+    for (const image of props.product.images ?? []) {
+        if (image.image_url && image.image_url !== props.product.image_url) {
+            items.push({ url: image.image_url, alt: image.alt_text || props.product.name });
+        }
+    }
+    return items;
+});
+const selectedImage = ref(0);
+const currentImage = computed(() => gallery.value[selectedImage.value] ?? null);
+
+const seoTitle = computed(() => props.product.meta_title || props.product.name);
+const seoDescription = computed(
+    () => props.product.meta_description || props.product.short_description || props.product.description || '',
+);
+const canonicalUrl = computed(() =>
+    typeof window !== 'undefined' ? `${window.location.origin}/products/${props.product.slug}` : '',
+);
+const jsonLd = computed(() =>
+    JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'Product',
+        name: props.product.name,
+        sku: props.product.sku,
+        description: seoDescription.value || undefined,
+        image: gallery.value.map((item) => item.url),
+        ...(props.product.price_type === 'fixed' && props.product.price !== null
+            ? {
+                  offers: {
+                      '@type': 'Offer',
+                      priceCurrency: props.product.currency || 'SAR',
+                      price: String(props.product.price),
+                      availability:
+                          props.product.stock_quantity > 0
+                              ? 'https://schema.org/InStock'
+                              : 'https://schema.org/OutOfStock',
+                  },
+              }
+            : {}),
+    }),
+);
 
 async function copySku() {
     try {
@@ -42,7 +91,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
 </script>
 
 <template>
-    <Head :title="product.name" />
+    <Head :title="seoTitle">
+        <meta name="description" :content="seoDescription" />
+        <link rel="canonical" :href="canonicalUrl" />
+        <meta property="og:type" content="product" />
+        <meta property="og:title" :content="seoTitle" />
+        <meta property="og:description" :content="seoDescription" />
+        <meta v-if="currentImage" property="og:image" :content="currentImage.url" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <component :is="'script'" type="application/ld+json">{{ jsonLd }}</component>
+    </Head>
 
     <section class="section-block product-show-section">
         <div class="container">
@@ -61,10 +119,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
             <div class="product-detail">
                 <div class="product-detail__visual-wrap">
                     <div
-                        :class="['product-detail__visual', { 'is-zoomable': Boolean(product.image_url) }]"
-                        @click="product.image_url ? (lightboxOpen = true) : undefined"
+                        :class="['product-detail__visual', { 'is-zoomable': Boolean(currentImage) }]"
+                        @click="currentImage ? (lightboxOpen = true) : undefined"
                     >
-                        <img v-if="product.image_url" :src="product.image_url" :alt="product.name">
+                        <img v-if="currentImage" :src="currentImage.url" :alt="currentImage.alt">
                         <ProductPlaceholder v-else large />
 
                         <span v-if="product.is_featured" class="product-card__badge">
@@ -73,13 +131,26 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                         </span>
 
                         <button
-                            v-if="product.image_url"
+                            v-if="currentImage"
                             type="button"
                             class="product-detail__zoom"
                             aria-label="تكبير صورة المنتج"
                             @click.stop="lightboxOpen = true"
                         >
                             <StoreIcon name="zoom-in" :size="18" />
+                        </button>
+                    </div>
+
+                    <div v-if="gallery.length > 1" class="product-gallery__thumbs" role="tablist" aria-label="صور المنتج">
+                        <button
+                            v-for="(item, index) in gallery"
+                            :key="item.url"
+                            type="button"
+                            :class="['product-gallery__thumb', { 'is-active': index === selectedImage }]"
+                            :aria-label="`صورة ${index + 1} من ${gallery.length}`"
+                            @click="selectedImage = index"
+                        >
+                            <img :src="item.url" :alt="item.alt" loading="lazy">
                         </button>
                     </div>
                 </div>
@@ -133,7 +204,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                             <strong v-else>السعر عند الاستفسار</strong>
                             <span>السعر النهائي وتأكيد الكميات يتمان بعد مراجعة الاستفسار من المؤسسة.</span>
                         </div>
-                        <a href="#inquiry" class="button button-primary">
+                        <a v-if="inquiryEnabled" href="#inquiry" class="button button-primary">
                             <span>اطلب تفاصيل أو عرض سعر</span>
                             <StoreIcon name="arrow-left" :size="17" />
                         </a>
@@ -151,7 +222,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                 </div>
             </div>
 
-            <section id="inquiry" class="inquiry-panel">
+            <section v-if="inquiryEnabled" id="inquiry" class="inquiry-panel">
                 <div class="inquiry-panel__copy">
                     <span class="section-kicker">استفسار عن المنتج</span>
                     <h2>هل تحتاج إلى عرض سعر أو تفاصيل إضافية؟</h2>
@@ -185,7 +256,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
     </section>
 
     <div
-        v-if="lightboxOpen && product.image_url"
+        v-if="lightboxOpen && currentImage"
         class="lightbox-backdrop"
         role="dialog"
         aria-modal="true"
@@ -196,7 +267,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
             <button type="button" class="lightbox-close" aria-label="إغلاق المعاينة" @click="lightboxOpen = false">
                 <StoreIcon name="x" :size="20" />
             </button>
-            <img :src="product.image_url" :alt="product.name">
+            <img :src="currentImage.url" :alt="currentImage.alt">
         </div>
     </div>
 </template>

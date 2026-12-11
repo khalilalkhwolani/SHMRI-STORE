@@ -22,11 +22,18 @@ use Filament\Tables\Table;
 class CategoryResource extends Resource
 {
     protected static ?string $model = Category::class;
+
     protected static ?string $navigationLabel = 'التصنيفات';
+
     protected static ?string $modelLabel = 'تصنيف';
+
     protected static ?string $pluralModelLabel = 'التصنيفات';
-    protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-squares-2x2';
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-squares-2x2';
+
     protected static ?int $navigationSort = 2;
+
+    protected static string|\UnitEnum|null $navigationGroup = 'الكتالوج';
 
     public static function form(Schema $schema): Schema
     {

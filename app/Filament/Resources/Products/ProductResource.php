@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Products;
 use App\Filament\Resources\Products\Pages\CreateProduct;
 use App\Filament\Resources\Products\Pages\EditProduct;
 use App\Filament\Resources\Products\Pages\ListProducts;
+use App\Filament\Resources\Products\RelationManagers\ImagesRelationManager;
 use App\Models\Product;
 use App\Services\InventoryService;
 use Filament\Actions\Action;
@@ -22,6 +23,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -29,29 +31,37 @@ use Filament\Tables\Table;
 class ProductResource extends Resource
 {
     protected static ?string $model = Product::class;
+
     protected static ?string $navigationLabel = 'المنتجات';
+
     protected static ?string $modelLabel = 'منتج';
+
     protected static ?string $pluralModelLabel = 'المنتجات';
-    protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-cube';
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-cube';
+
     protected static ?int $navigationSort = 1;
+
     protected static ?string $recordTitleAttribute = 'name';
+
+    protected static string|\UnitEnum|null $navigationGroup = 'الكتالوج';
 
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
             TextInput::make('name')->label('اسم المنتج')->required()->maxLength(180),
             TextInput::make('slug')->label('الرابط المختصر')->required()->maxLength(190)->unique(ignoreRecord: true),
-            TextInput::make('sku')->label('رمز المنتج SKU')->required()->maxLength(80)->unique(ignoreRecord: true),
+            TextInput::make('sku')->label('رمز المنتج SKU')->required()->maxLength(80)->unique(ignoreRecord: true)->helperText('كل SKU له رصيد مخزون مستقل. لا تنشئ منتجات متعددة لنفس البضاعة المشتركة بوحدات مختلفة (حبة/كرتون) دون مراجعة، حتى لا تتكرر الأرصدة.'),
             Select::make('category_id')->label('التصنيف')->relationship('category', 'name')->searchable()->preload(),
             Textarea::make('short_description')->label('وصف مختصر')->rows(2)->maxLength(300),
             Textarea::make('description')->label('الوصف')->rows(5),
             KeyValue::make('specifications')->label('المواصفات')->keyLabel('المواصفة')->valueLabel('القيمة'),
-            TextInput::make('unit_label')->label('وحدة العرض')->required()->default('قطعة')->maxLength(50),
+            TextInput::make('unit_label')->label('وحدة البيع')->required()->default('قطعة')->maxLength(50)->helperText('وحدة بيع واحدة لهذا المنتج (مثال: كرتون، ربطة، قطعة).'),
             Select::make('price_type')->label('طريقة عرض السعر')->options(['inquiry' => 'استفسار عن السعر', 'fixed' => 'سعر محدد'])->required()->default('inquiry')->live(),
             TextInput::make('price')->label('السعر (ريال سعودي)')->numeric()->minValue(0)->visible(fn (Get $get): bool => $get('price_type') === 'fixed')->required(fn (Get $get): bool => $get('price_type') === 'fixed'),
             TextInput::make('stock_quantity')->label('الرصيد الحالي')->disabled()->dehydrated(false)->helperText('يتم تعديل المخزون من إجراء حركة المخزون في جدول المنتجات.'),
             TextInput::make('low_stock_threshold')->label('حد التنبيه')->numeric()->minValue(0)->default(5)->required(),
-            FileUpload::make('image_path')->label('الصورة الرئيسية')->image()->disk('public')->directory('products')->imageEditor()->maxSize(5120),
+            FileUpload::make('image_path')->label('الصورة الرئيسية')->image()->disk('public')->directory('products')->imageEditor()->maxSize(5120)->helperText('صور إضافية من قسم «معرض الصور» أسفل صفحة التحرير (رفع متعدد، ترتيب، تعيين رئيسية).'),
             Select::make('status')->label('حالة النشر')->options(['draft' => 'مسودة', 'published' => 'منشور', 'archived' => 'مؤرشف'])->required()->default('draft'),
             Toggle::make('is_featured')->label('منتج مميز')->default(false),
             TextInput::make('meta_title')->label('عنوان محركات البحث')->maxLength(180),
@@ -63,12 +73,16 @@ class ProductResource extends Resource
     {
         return $table
             ->columns([
+                ImageColumn::make('image_path')->label('الصورة')->disk('public')->square(),
                 TextColumn::make('name')->label('المنتج')->searchable()->sortable(),
                 TextColumn::make('sku')->label('SKU')->searchable(),
                 TextColumn::make('category.name')->label('التصنيف')->placeholder('بدون تصنيف'),
                 TextColumn::make('price')->label('السعر')->formatStateUsing(fn ($state, Product $record) => $record->price_type === 'fixed' && $state !== null ? number_format((float) $state, 2).' ر.س' : 'استفسار'),
                 TextColumn::make('stock_quantity')->label('المخزون')->sortable(),
-                TextColumn::make('status')->label('النشر')->badge()->formatStateUsing(fn (string $state) => match ($state) { 'published' => 'منشور', 'archived' => 'مؤرشف', default => 'مسودة' }),
+                TextColumn::make('status')->label('النشر')->badge()->formatStateUsing(fn (string $state) => match ($state) {
+                    'published' => 'منشور', 'archived' => 'مؤرشف', default => 'مسودة'
+                }),
+                TextColumn::make('images_count')->label('صور المعرض')->counts('images'),
                 IconColumn::make('is_featured')->label('مميز')->boolean(),
             ])
             ->filters([
@@ -78,6 +92,7 @@ class ProductResource extends Resource
             ->recordActions([
                 EditAction::make()->label('تعديل'),
                 Action::make('adjustStock')
+                    ->authorize('adjustStock')
                     ->label('حركة مخزون')
                     ->icon('heroicon-o-arrows-up-down')
                     ->color('success')
@@ -93,6 +108,11 @@ class ProductResource extends Resource
             ])
             ->toolbarActions([BulkActionGroup::make([DeleteBulkAction::make()->label('أرشفة المحدد')])])
             ->defaultSort('created_at', 'desc');
+    }
+
+    public static function getRelations(): array
+    {
+        return [ImagesRelationManager::class];
     }
 
     public static function getPages(): array

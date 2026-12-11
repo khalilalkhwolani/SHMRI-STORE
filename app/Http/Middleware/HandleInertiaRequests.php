@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Category;
 use App\Models\StorePage;
+use App\Services\StoreSettings;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -18,16 +19,25 @@ class HandleInertiaRequests extends Middleware
 
     public function share(Request $request): array
     {
+        $settings = app(StoreSettings::class);
+        $values = $settings->all();
+
         return [
             ...parent::share($request),
             'appName' => config('app.name'),
             'store' => [
-                'name' => config('store.name'),
-                'englishName' => config('store.english_name'),
-                'currency' => config('store.currency'),
-                'mode' => config('store.mode'),
-                'salesEnabled' => (bool) config('store.sales_enabled'),
-                'contact' => config('store.contact'),
+                'name' => $values['store_name'],
+                'englishName' => $values['english_name'],
+                'legalName' => $values['legal_name'],
+                'currency' => $values['currency'],
+                'mode' => $values['mode'],
+                'salesEnabled' => $settings->salesEnabled(),
+                'inquiryEnabled' => $settings->inquiryEnabled(),
+                'contact' => [
+                    'phone' => $values['contact_phone'],
+                    'email' => $values['contact_email'],
+                    'address' => $values['contact_address'],
+                ],
             ],
             'navCategories' => fn () => Category::query()
                 ->active()

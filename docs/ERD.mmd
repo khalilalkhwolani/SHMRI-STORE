@@ -4,6 +4,8 @@ erDiagram
     CATEGORIES ||--o{ PRODUCTS : classifies
     PRODUCTS ||--o{ INQUIRIES : receives
     PRODUCTS ||--o{ STOCK_MOVEMENTS : tracks
+    PRODUCTS ||--o{ PRODUCT_IMAGES : gallery
+    USERS ||--o{ AUDIT_LOGS : acts
 
     USERS {
       bigint id PK
@@ -73,4 +75,27 @@ erDiagram
       string link_url
       boolean is_active
       int sort_order
+    }
+
+    PRODUCT_IMAGES {
+      bigint id PK
+      bigint product_id FK
+      string image_path
+      string alt_text
+      int sort_order
+    }
+    STORE_SETTINGS {
+      bigint id PK
+      string key UK
+      text value
+    }
+    AUDIT_LOGS {
+      bigint id PK
+      bigint user_id FK
+      string action
+      string auditable_type
+      bigint auditable_id
+      jsonb old_values
+      jsonb new_values
+      string ip_address
     }

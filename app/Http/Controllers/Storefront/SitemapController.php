@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Storefront;
 
+use App\Models\Category;
 use App\Models\Product;
+use App\Models\StorePage;
 use Illuminate\Http\Response;
 
 class SitemapController
@@ -10,7 +12,9 @@ class SitemapController
     public function __invoke(): Response
     {
         return response()->view('sitemap', [
-            'products' => Product::query()->published()->select(['slug', 'updated_at'])->get(),
+            'products' => Product::query()->published()->select(['slug', 'updated_at'])->orderBy('slug')->get(),
+            'categories' => Category::query()->active()->select(['slug', 'updated_at'])->orderBy('sort_order')->get(),
+            'pages' => StorePage::query()->where('is_published', true)->select(['slug', 'updated_at'])->orderBy('slug')->get(),
         ])->header('Content-Type', 'application/xml; charset=UTF-8');
     }
 }

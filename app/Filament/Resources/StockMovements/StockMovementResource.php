@@ -7,16 +7,24 @@ use App\Models\StockMovement;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
 class StockMovementResource extends Resource
 {
     protected static ?string $model = StockMovement::class;
+
     protected static ?string $navigationLabel = 'حركات المخزون';
+
     protected static ?string $modelLabel = 'حركة مخزون';
+
     protected static ?string $pluralModelLabel = 'حركات المخزون';
-    protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-arrows-up-down';
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-arrows-up-down';
+
     protected static ?int $navigationSort = 4;
+
+    protected static string|\UnitEnum|null $navigationGroup = 'العمليات';
 
     public static function form(Schema $schema): Schema
     {
@@ -31,7 +39,10 @@ class StockMovementResource extends Resource
             TextColumn::make('type')->label('النوع')->badge()->formatStateUsing(fn (string $state) => $state === 'in' ? 'إضافة' : 'خصم'),
             TextColumn::make('quantity_delta')->label('التغيير')->numeric(),
             TextColumn::make('user.name')->label('نفذها')->placeholder('النظام'),
+            TextColumn::make('reference')->label('المرجع')->placeholder('—')->searchable(),
             TextColumn::make('note')->label('السبب')->limit(60),
+        ])->filters([
+            SelectFilter::make('type')->label('النوع')->options(['in' => 'إضافة', 'out' => 'خصم']),
         ])->defaultSort('created_at', 'desc');
     }
 

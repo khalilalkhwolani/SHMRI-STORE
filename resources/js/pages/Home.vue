@@ -18,7 +18,12 @@ defineProps<{
 </script>
 
 <template>
-    <Head title="الرئيسية" />
+    <Head title="الرئيسية">
+        <meta name="description" content="الشمري للبلاستيك — أكواب ورقية وبلاستيكية، علب تغليف وصوص، أكياس ورقية، ورقيات ومناديل ومواد تعبئة وتغليف في السعودية." />
+        <meta property="og:type" content="website" />
+        <meta property="og:title" content="الشمري للبلاستيك" />
+        <meta property="og:description" content="منتجات البلاستيك والورقيات ومواد التعبئة والتغليف." />
+    </Head>
 
     <section class="hero-section">
         <div class="container hero-grid">

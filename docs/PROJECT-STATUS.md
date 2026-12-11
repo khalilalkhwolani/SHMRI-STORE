@@ -16,16 +16,44 @@ Proposed/Accepted/Designed/Implemented/Tested/Activated (see AGENTS.md).
 - Storefront routes, product publishing rules, inquiry submission, stock service, database constraints, and `sitemap.xml` verified with Pest (`10 passed, 106 assertions`), `vue-tsc --noEmit`, `vite build`, and live HTTP checks on `127.0.0.1:8000`.
 - `sitemap.blade.php` XML declaration updated to avoid Blade/PHP short-open-tag issues.
 
+## Foundation + catalog + admin slice (2026-12-12, Implemented/Tested locally)
+- Pint clean across the repository (108 files); CI now triggers on
+  `codex/complete-shmri-store-v1` (push + PR) with Vite build before Pest,
+  PostgreSQL 18 service, Pint, migrations, Pest and Playwright steps.
+- Catalog: server-side search (LIKE-escaped), category/price-type/
+  availability/featured filters, sorting, pagination (12/24/48); simple
+  multi-image gallery (`product_images`, ordered, main image stays
+  `products.image_path`); SEO meta/OG/canonical/JSON-LD and sitemap with
+  categories + published pages; security headers.
+- Filament: staff management (Users, owner/admin/staff policies, last-owner
+  protection, admin cannot grant owner), store settings page
+  (`store_settings`: identity, contact, catalog/inquiry/sales mode;
+  production sales activation hard-blocked), audit log (`audit_logs`,
+  append-only; stock/settings/user/deletion events), product gallery
+  relation manager (multi-upload, reorder, set-as-main, replace, delete),
+  inquiry deletion, stock-movement filters. Stock adjustment is
+  owner/admin only and always audited with actor + reason.
+- Labelled demo seeder (development/testing only, production-blocked) and
+  initial-catalog import command (`shmri:import-initial-catalog`): owner
+  photos from a local folder become DRAFT products only (inquiry price,
+  unknown stock, temporary DRAFT-IMG-* SKU, inactive proposed categories),
+  idempotent, optimized derivatives on the public disk, originals kept on
+  the private disk. Photo binaries are not in the repository.
+- Verified locally: Pest 34 passed / 356 assertions, `npm run build` green,
+  Pint clean, HTTP checks (storefront 200 RTL, draft product 404, admin
+  login 200, image served 200, security headers present).
+
 ## Pending Local / Pre-launch Verification
-- Interactive owner account creation (`php artisan shmri:create-admin`) and authenticated Filament CRUD walkthrough.
-- Browser visual responsiveness verification across target widths (`320px`–`1440px`) and Playwright E2E execution (`npx playwright install chromium` + `npm run test:e2e`).
-- Full-repository `vendor/bin/pint --test` formatting cleanup on baseline files.
+- Interactive owner account creation (`php artisan shmri:create-admin`) on the
+  merchant environment and review/publish of the imported draft catalog.
+- Playwright E2E execution in CI (spec expanded: catalog search, draft 404,
+  admin login redirect, mobile viewport); local browser download was
+  bandwidth-limited in the sandbox.
 
 ## Not yet built (planned V1 slices — Accepted scope, Designed)
 - Cart, guest checkout, orders, atomic stock reservation/release/issue and
   order administration (orders slice).
-- Guest order-tracking link, new-order admin notification, staff management,
-  store settings, audit log, simple multi-image product gallery.
+- Guest order-tracking link and new-order admin notification (orders slice).
 - Pluggable payment structure with Fake Provider (tests only) and a simple
   payment-attempts log.
 

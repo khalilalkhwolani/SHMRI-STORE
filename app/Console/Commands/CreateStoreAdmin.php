@@ -10,6 +10,7 @@ use Illuminate\Support\Str;
 class CreateStoreAdmin extends Command
 {
     protected $signature = 'shmri:create-admin';
+
     protected $description = 'Create or update the first SHMRI store owner account';
 
     public function handle(): int
@@ -20,6 +21,7 @@ class CreateStoreAdmin extends Command
 
         if (! filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen((string) $password) < 12) {
             $this->error('تحقق من البريد الإلكتروني واستخدم كلمة مرور لا تقل عن 12 حرفًا.');
+
             return self::FAILURE;
         }
 

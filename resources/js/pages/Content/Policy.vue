@@ -5,11 +5,13 @@ import StoreIcon from '../../components/StoreIcon.vue';
 
 defineOptions({ layout: StoreLayout });
 
-defineProps<{ page: { title: string; body: string } }>();
+defineProps<{ page: { title: string; body: string; meta_title?: string | null; meta_description?: string | null } }>();
 </script>
 
 <template>
-    <Head :title="page.title" />
+    <Head :title="page.meta_title || page.title">
+        <meta v-if="page.meta_description" name="description" :content="page.meta_description" />
+    </Head>
 
     <section class="page-intro">
         <div class="container">

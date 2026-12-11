@@ -11,7 +11,8 @@ defineOptions({ layout: StoreLayout });
 const props = defineProps<{
     products: Paginated<Product>;
     categories: Category[];
-    filters: { q?: string; category?: string; sort?: string };
+    filters: { q?: string; category?: string; sort?: string; price_type?: string; availability?: string };
+    categoryDescription?: string | null;
     heading?: string;
 }>();
 
@@ -20,6 +21,8 @@ const form = reactive({
     q: props.filters.q || '',
     category: props.filters.category || '',
     sort: props.filters.sort || 'latest',
+    price_type: props.filters.price_type || '',
+    availability: props.filters.availability || '',
 });
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -30,6 +33,8 @@ watch(
         form.q = next.q || '';
         form.category = next.category || '';
         form.sort = next.sort || 'latest';
+        form.price_type = next.price_type || '';
+        form.availability = next.availability || '';
     },
 );
 
@@ -42,13 +47,15 @@ const activeCategoryName = computed(() => {
     return props.categories.find((c) => c.slug === form.category)?.name ?? form.category;
 });
 
-const hasActiveFilters = computed(() => Boolean(form.q.trim() || form.category || (form.sort && form.sort !== 'latest')));
+const hasActiveFilters = computed(() => Boolean(form.q.trim() || form.category || form.price_type || form.availability || (form.sort && form.sort !== 'latest')));
 
 function buildParams() {
     const params: Record<string, string> = {};
     if (form.q.trim()) params.q = form.q.trim();
     if (form.category) params.category = form.category;
     if (form.sort && form.sort !== 'latest') params.sort = form.sort;
+    if (form.price_type) params.price_type = form.price_type;
+    if (form.availability) params.availability = form.availability;
     return params;
 }
 
@@ -75,7 +82,11 @@ function clearQuery() {
 </script>
 
 <template>
-    <Head :title="heading || 'المنتجات'" />
+    <Head :title="heading || 'المنتجات'">
+        <meta name="description" :content="categoryDescription || 'تصفح منتجات الشمري للبلاستيك: أكواب ورقية وبلاستيكية، علب تغليف وصوص، أكياس ورقية وورقيات.'" />
+        <meta property="og:type" content="website" />
+        <meta property="og:title" :content="heading || 'المنتجات'" />
+    </Head>
 
     <section class="page-intro">
         <div class="container">
@@ -88,7 +99,7 @@ function clearQuery() {
             </div>
             <span class="section-kicker">كتالوج الشمري</span>
             <h1>{{ heading || 'جميع المنتجات' }}</h1>
-            <p>تصفح المنتجات المتاحة ومواصفاتها، واستخدم البحث والتصنيفات للوصول لما تحتاجه.</p>
+            <p>{{ categoryDescription || 'تصفح المنتجات المتاحة ومواصفاتها، واستخدم البحث والتصنيفات للوصول لما تحتاجه.' }}</p>
         </div>
     </section>
 
@@ -156,9 +167,28 @@ function clearQuery() {
                             <span>ترتيب حسب</span>
                             <select v-model="form.sort" @change="applyFilters">
                                 <option value="latest">الأحدث</option>
+                                <option value="featured">المميزة أولًا</option>
                                 <option value="name">الاسم (أ - ي)</option>
                                 <option value="price_asc">السعر: الأقل أولًا</option>
                                 <option value="price_desc">السعر: الأعلى أولًا</option>
+                            </select>
+                        </label>
+
+                        <label class="form-field">
+                            <span>طريقة عرض السعر</span>
+                            <select v-model="form.price_type" @change="applyFilters">
+                                <option value="">الكل</option>
+                                <option value="fixed">سعر معتمد</option>
+                                <option value="inquiry">السعر عند الاستفسار</option>
+                            </select>
+                        </label>
+
+                        <label class="form-field">
+                            <span>التوفر</span>
+                            <select v-model="form.availability" @change="applyFilters">
+                                <option value="">الكل</option>
+                                <option value="in_stock">متوفر حسب الرصيد</option>
+                                <option value="out_of_stock">غير متوفر حاليًا</option>
                             </select>
                         </label>
 

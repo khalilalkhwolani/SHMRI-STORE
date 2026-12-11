@@ -9,31 +9,41 @@ class StorePagePolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->is_active;
+        return $user->hasAnyRole(User::ROLES);
     }
 
     public function view(User $user, StorePage $page): bool
     {
-        return $user->is_active;
+        return $user->hasAnyRole(User::ROLES);
     }
 
     public function create(User $user): bool
     {
-        return $user->is_active && in_array($user->role, ['owner', 'admin', 'staff'], true);
+        return $user->hasAnyRole(User::ROLES);
     }
 
     public function update(User $user, StorePage $page): bool
     {
-        return $this->create($user);
+        return $user->hasAnyRole(User::ROLES);
     }
 
     public function delete(User $user, StorePage $page): bool
     {
-        return $user->is_active && in_array($user->role, ['owner', 'admin'], true);
+        return $user->hasAnyRole(['owner', 'admin']);
     }
 
     public function deleteAny(User $user): bool
     {
-        return $user->is_active && in_array($user->role, ['owner', 'admin'], true);
+        return $user->hasAnyRole(['owner', 'admin']);
+    }
+
+    public function restore(User $user, StorePage $page): bool
+    {
+        return $user->hasAnyRole(['owner', 'admin']);
+    }
+
+    public function forceDelete(User $user, StorePage $page): bool
+    {
+        return $user->isOwner();
     }
 }
