@@ -21,6 +21,24 @@ class StoreSettings
 {
     public const MODES = ['catalog', 'inquiry', 'sales'];
 
+    /**
+     * Selectable storefront fonts (owner decision 2026-12-13): one admin
+     * setting switches the whole store. Open-licensed Arabic families
+     * served by Google Fonts; only the selected family is loaded on the
+     * storefront. `google` is the css2 family parameter (needed weights).
+     *
+     * @var array<string, array{label: string, family: string, google: string}>
+     */
+    public const FONTS = [
+        'tajawal' => ['label' => 'تجوّل', 'family' => 'Tajawal', 'google' => 'Tajawal:wght@400;500;700;800'],
+        'almarai' => ['label' => 'المراعي', 'family' => 'Almarai', 'google' => 'Almarai:wght@400;700;800'],
+        'cairo' => ['label' => 'القاهرة', 'family' => 'Cairo', 'google' => 'Cairo:wght@400;500;600;700;800'],
+        'alexandria' => ['label' => 'الإسكندرية', 'family' => 'Alexandria', 'google' => 'Alexandria:wght@400;500;600;700;800'],
+        'ibm-plex' => ['label' => 'IBM Plex Sans Arabic', 'family' => 'IBM Plex Sans Arabic', 'google' => 'IBM+Plex+Sans+Arabic:wght@400;500;600;700'],
+    ];
+
+    public const DEFAULT_FONT = 'tajawal';
+
     private const CACHE_KEY = 'store-settings.values';
 
     /** @var list<string> */
@@ -44,6 +62,7 @@ class StoreSettings
             'legal_name' => config('store.legal_name'),
             'currency' => config('store.currency', 'SAR'),
             'timezone' => config('store.timezone', 'Asia/Riyadh'),
+            'store_font' => self::DEFAULT_FONT,
             'mode' => config('store.mode', 'inquiry'),
             'sales_enabled' => (bool) config('store.sales_enabled', false),
             'contact_phone' => config('store.contact.phone'),
@@ -125,12 +144,37 @@ class StoreSettings
             $values['mode'] = 'inquiry';
         }
 
+        if (! isset(self::FONTS[$values['store_font'] ?? ''])) {
+            $values['store_font'] = self::DEFAULT_FONT;
+        }
+
         return $values;
     }
 
     public function get(string $key, mixed $default = null): mixed
     {
         return $this->all()[$key] ?? $default;
+    }
+
+    /**
+     * The selected storefront font definition.
+     *
+     * @return array{key: string, label: string, family: string, google: string}
+     */
+    public function font(): array
+    {
+        $key = (string) $this->get('store_font', self::DEFAULT_FONT);
+        if (! isset(self::FONTS[$key])) {
+            $key = self::DEFAULT_FONT;
+        }
+
+        return ['key' => $key, ...self::FONTS[$key]];
+    }
+
+    /** CSS font-family stack for the selected font (single --font-ar token). */
+    public function fontCssFamily(): string
+    {
+        return "'".$this->font()['family']."', 'Noto Sans Arabic', Tahoma, Arial, sans-serif";
     }
 
     public function mode(): string
@@ -272,6 +316,10 @@ class StoreSettings
 
         if (isset($values['mode']) && ! in_array($values['mode'], self::MODES, true)) {
             throw ValidationException::withMessages(['mode' => 'وضع تشغيل غير صالح.']);
+        }
+
+        if (isset($values['store_font']) && ! isset(self::FONTS[$values['store_font']])) {
+            throw ValidationException::withMessages(['store_font' => 'خط غير صالح. اختر خطًا من القائمة.']);
         }
 
         $bool = fn (string $key): bool => array_key_exists($key, $values)

@@ -476,3 +476,18 @@ scheduled in the foundation-gaps phase). Full record:
   smoke 7 passed (3 sales journeys skipped), commercial journeys 3/3
   with E2E_SALES on the isolated test database, typecheck/build/Pint
   green, final screenshots inspected (desktop + mobile).
+
+## Store font switcher (2026-12-13, Implemented/Tested)
+- Owner request: the previous font (IBM Plex Sans Arabic) was not liked;
+  the store font is now switchable in one click from one place —
+  admin panel ← إعدادات المتجر ← خط المتجر — between Tajawal (new
+  default), Almarai, Cairo, Alexandria and IBM Plex Sans Arabic, each
+  option previewed live in its own typeface on the settings page.
+  Selecting applies immediately to the whole storefront via the single
+  `--font-ar` CSS token; only the selected family is loaded on the
+  storefront (needed weights, `font-display: swap`), no rebuild.
+- Verification: Pest 159 passed / 2109 assertions (4 new font tests:
+  default + only-selected-loaded, switch applies storefront-wide,
+  invalid rejected + stale value falls back, switcher renders with
+  previews), Playwright smoke 7 passed + commercial journeys 3/3,
+  typecheck/build/Pint green, Tajawal vs Cairo screenshots compared.

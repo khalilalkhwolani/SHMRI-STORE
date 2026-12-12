@@ -6,6 +6,7 @@ use App\Models\StoreSetting;
 use App\Services\StoreSettings;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -16,6 +17,7 @@ use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Gate;
 use UnitEnum;
@@ -69,6 +71,24 @@ class StoreSettingsPage extends Page
                     TextInput::make('currency')->label('العملة')->required()->maxLength(3)->default('SAR'),
                     TextInput::make('timezone')->label('المنطقة الزمنية')->required()->maxLength(60)->default('Asia/Riyadh'),
                 ])->columns(2),
+                Section::make('خط المتجر')->schema([
+                    View::make('filament.font-preview'),
+                    Radio::make('store_font')->label('خط المتجر')
+                        ->options(collect(StoreSettings::FONTS)->map(fn (array $font): string => $font['label'])->all())
+                        ->descriptions(collect(StoreSettings::FONTS)->map(fn (): string => 'مستلزمات أعمالك، في مكان واحد — توصيل مجاني فوق 500 ر.س')->all())
+                        ->required()
+                        ->live()
+                        ->afterStateUpdated(function (?string $state): void {
+                            if ($state === null || ! isset(StoreSettings::FONTS[$state])) {
+                                return;
+                            }
+                            app(StoreSettings::class)->update(['store_font' => $state], auth()->user());
+                            Notification::make()->success()
+                                ->title('تم تطبيق خط «'.StoreSettings::FONTS[$state]['label'].'» على المتجر كاملاً')
+                                ->send();
+                        })
+                        ->helperText('اختر خطًا واحدًا فيُطبَّق فورًا على المتجر كاملاً دون إعادة بناء. شكل كل خط ظاهر أعلاه بخطه نفسه قبل الاختيار.'),
+                ]),
                 Section::make('وضع التشغيل')->schema([
                     Select::make('mode')->label('الوضع')->required()->options([
                         'catalog' => 'كتالوج فقط (عرض دون استفسارات)',

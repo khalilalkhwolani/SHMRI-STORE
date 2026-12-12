@@ -37,7 +37,7 @@
     --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
     --dur-fast: 160ms;
     --dur-med: 260ms;
-    --font-ar: 'IBM Plex Sans Arabic', 'Noto Sans Arabic', Tahoma, Arial, sans-serif;
+    --font-ar: 'Tajawal', 'Noto Sans Arabic', Tahoma, Arial, sans-serif; /* overridden per admin font setting in app.blade.php */
     --font-en: 'Inter', Arial, sans-serif;
 }
 
