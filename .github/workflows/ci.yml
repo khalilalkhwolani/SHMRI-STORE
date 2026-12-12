@@ -61,6 +61,8 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+      - name: Prepare isolated application environment
+        run: cp .env.example .env
       - name: Validate Composer manifest
         run: composer validate --no-check-publish
       - name: Cache Composer dependencies
@@ -82,17 +84,42 @@ jobs:
       - name: Run database migrations
         run: php artisan migrate --force
       - name: Run backend tests
-        run: php artisan test
+        run: php artisan test --display-warnings --fail-on-warning
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
       # Default operating mode stays inquiry: smoke tests run with sales
       # disabled (the purchase test skips itself without E2E_SALES).
       # File session/cache: the array drivers would lose the cart and the
       # store settings between requests of the e2e web server.
+      - name: Seed isolated browser login account (CI only)
+        env:
+          E2E_ADMIN_EMAIL: e2e-admin@example.test
+          E2E_ADMIN_PASSWORD: ci-only-browser-test-password
+        run: |
+          php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          if (! app()->environment('testing') || ! getenv('CI')) {
+              throw new RuntimeException('Browser login fixture is CI/testing only.');
+          }
+          App\Models\User::query()->updateOrCreate(
+              ['email' => getenv('E2E_ADMIN_EMAIL')],
+              [
+                  'name' => 'مدير اختبار المتصفح',
+                  'password' => getenv('E2E_ADMIN_PASSWORD'),
+                  'role' => 'admin',
+                  'is_active' => true,
+              ],
+          );
+          PHP
       - name: Run browser smoke tests (inquiry mode, sales off)
         env:
           SESSION_DRIVER: file
           CACHE_STORE: file
+          E2E_ADMIN_EMAIL: e2e-admin@example.test
+          E2E_ADMIN_PASSWORD: ci-only-browser-test-password
         run: npm run test:e2e
       # Isolated e2e sales data in the throwaway CI database only. Clearly
       # labelled, never seeded in production (guard below + demo seeder
