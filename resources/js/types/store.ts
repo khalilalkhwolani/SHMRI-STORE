@@ -40,6 +40,15 @@ export type Product = {
     description?: string | null;
     specifications?: Record<string, string> | null;
     unit_label: string;
+    size_label?: string | null;
+    color_label?: string | null;
+    pack_quantity?: number | null;
+    price_unit_label?: string | null;
+    min_order_quantity?: number | null;
+    order_multiple?: number | null;
+    stock_tracked?: boolean;
+    is_purchasable?: boolean;
+    minimum_valid_quantity?: number;
     price: string | number | null;
     currency: string;
     price_type: 'inquiry' | 'fixed';
@@ -110,6 +119,8 @@ export type CartLine = {
     price_at_add: string | null;
     price_changed: boolean;
     available_quantity: number;
+    min_order_quantity?: number | null;
+    order_multiple?: number | null;
     line_total: string;
     issue: string | null;
 };

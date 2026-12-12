@@ -19,12 +19,16 @@ const props = withDefaults(
 const page = usePage<SharedPageProps>();
 
 const canBuy = computed(() => page.props.store?.salesEnabled === true
-    && props.product.price_type === 'fixed'
-    && props.product.price !== null
+    && props.product.is_purchasable === true
     && (props.product.available_quantity ?? props.product.stock_quantity) > 0);
+const pimSummary = computed(() => [
+    props.product.size_label ? `المقاس: ${props.product.size_label}` : null,
+    props.product.color_label ? `اللون: ${props.product.color_label}` : null,
+    props.product.pack_quantity ? `${props.product.pack_quantity} قطعة بالعبوة` : null,
+].filter(Boolean).join(' · '));
 
 function addToCart() {
-    router.post('/cart', { product_id: props.product.id, quantity: 1 }, { preserveScroll: true });
+    router.post('/cart', { product_id: props.product.id, quantity: props.product.minimum_valid_quantity ?? 1 }, { preserveScroll: true });
 }
 </script>
 
@@ -50,7 +54,7 @@ function addToCart() {
         <div class="product-card__body">
             <div class="product-card__meta">
                 <span class="product-card__category">{{ product.category?.name || 'منتجات الشمري' }}</span>
-                <bdi class="product-card__sku" dir="ltr">{{ product.sku }}</bdi>
+                <bdi v-if="!/^(DRAFT-|DEMO-|PRES-)/.test(product.sku)" class="product-card__sku" dir="ltr">{{ product.sku }}</bdi>
             </div>
 
             <h3>
@@ -58,11 +62,12 @@ function addToCart() {
             </h3>
 
             <p>{{ product.short_description || 'تفاصيل المنتج ومواصفاته متاحة في صفحة المنتج.' }}</p>
+            <p v-if="pimSummary" class="product-card__pim">{{ pimSummary }}</p>
 
             <div class="product-card__info-bar">
                 <span class="product-card__unit-pill">{{ product.unit_label }}</span>
                 <strong v-if="product.price_type === 'fixed' && product.price !== null" class="product-card__price numeric">
-                    {{ formatMoney(product.price) }} <small>ر.س</small>
+                    {{ formatMoney(product.price) }} <small>ر.س / {{ product.price_unit_label || product.unit_label }}</small>
                 </strong>
                 <span v-else class="product-card__inquiry-tag">
                     <StoreIcon name="alert-circle" :size="13" />

@@ -13,7 +13,8 @@ use Illuminate\Support\Facades\Storage;
  * Imports the initial catalog from owner-provided product photos.
  *
  * Safety contract:
- * - Default: creates DRAFT products only (inquiry price, unknown stock = 0).
+ * - Default: creates DRAFT products only (inquiry price, unknown/untracked
+ *   stock, structured PIM fields only where the manifest states them).
  *   Nothing is published to the public storefront and no price/spec is invented.
  * - With explicit --publish: imported products are published and their categories
  *   activated, still inquiry-priced with no invented stock. Existing products keep
@@ -128,6 +129,17 @@ class ImportInitialCatalog extends Command
                         ? 'منتج من كتالوج مؤسسة سعود الشمري للبلاستيك — السعر والكمية ووحدة البيع تُؤكد عند الاستفسار.'
                         : 'مسودة أولية من صورة منتج — السعر والمواصفات والكمية تحتاج اعتماد المالك قبل النشر.'),
                     'specifications' => $specifications,
+                    'size_label' => $item['size_label'] ?? null,
+                    'color_label' => $item['color_label'] ?? null,
+                    'pack_quantity' => $item['pack_quantity'] ?? null,
+                    'price_unit_label' => $item['price_unit_label'] ?? null,
+                    'min_order_quantity' => $item['min_order_quantity'] ?? null,
+                    'order_multiple' => $item['order_multiple'] ?? null,
+                    // Photo import knows no balance: stock stays unknown
+                    // (untracked) until the merchant records it, and the
+                    // product can never be purchased before that.
+                    'stock_tracked' => false,
+                    'is_presentation' => false,
                     'unit_label' => $item['unit_label'] ?? ($publish ? 'حسب الاستفسار' : 'وحدة للمراجعة'),
                     'price' => null,
                     'currency' => 'SAR',

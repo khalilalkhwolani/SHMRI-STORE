@@ -13,8 +13,10 @@ use RuntimeException;
  * Clearly labelled demo data, seeded ONLY on explicit request
  * (php artisan db:seed --class=DemoDataSeeder) in local/testing.
  * DatabaseSeeder never calls this seeder.
- * Hard-blocked in production; every record carries a «تجريبي» label and
- * demo SKUs so it can never be mistaken for merchant data.
+ * Hard-blocked in production; every record carries a «تجريبي» label, demo
+ * SKUs and `is_presentation=true`, so storefront scopes hide it in every
+ * mode (including presentation, which shows only copies of merchant
+ * products) and catalog export/import can never carry it to production.
  */
 class DemoDataSeeder extends Seeder
 {
@@ -31,6 +33,7 @@ class DemoDataSeeder extends Seeder
                 'description' => 'بيانات تجريبية للعرض والتطوير فقط — ليست بيانات مؤسسة.',
                 'sort_order' => 999,
                 'is_active' => true,
+                'is_presentation' => true,
             ],
         );
 
@@ -52,6 +55,7 @@ class DemoDataSeeder extends Seeder
                 'status' => 'published',
                 'is_featured' => false,
                 'published_at' => now(),
+                'is_presentation' => true,
             ],
         );
 
@@ -73,6 +77,7 @@ class DemoDataSeeder extends Seeder
                 'status' => 'published',
                 'is_featured' => false,
                 'published_at' => now(),
+                'is_presentation' => true,
             ],
         );
 
@@ -82,6 +87,7 @@ class DemoDataSeeder extends Seeder
                 'subtitle' => 'بيانات تجريبية للعرض فقط',
                 'is_active' => false,
                 'sort_order' => 999,
+                'is_presentation' => true,
             ],
         );
 
@@ -91,6 +97,7 @@ class DemoDataSeeder extends Seeder
                 'title' => 'صفحة تجريبية',
                 'body' => 'محتوى تجريبي للعرض والتطوير فقط.',
                 'is_published' => false,
+                'is_presentation' => true,
             ],
         );
     }

@@ -11,36 +11,55 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Removes labelled demo records (DEMO-* products, demo-category, demo
- * banner/page) that an earlier explicit demo seed may have left behind,
- * so the storefront shows only real merchant catalog data.
+ * Removes presentation/demo records (`is_presentation=true`, plus legacy
+ * labelled records from before the flag existed) so the catalog holds
+ * only merchant data. Merchant products, orders and inquiries are never
+ * touched; flagged presentation orders/inquiries stay for history and
+ * are excluded from merchant statistics. Order items keep snapshots.
  */
 class RemoveDemoData extends Command
 {
     protected $signature = 'shmri:remove-demo-data';
 
-    protected $description = 'Remove labelled demo products/category/banner/page from the catalog';
+    protected $description = 'Remove presentation/demo products, category, banner and page from the catalog';
 
     public function handle(): int
     {
         $counts = DB::transaction(function (): array {
-            $products = Product::withTrashed()->where('sku', 'like', 'DEMO-%')->get();
+            $products = Product::withTrashed()
+                ->where(fn ($query) => $query->where('is_presentation', true)
+                    ->orWhere('sku', 'like', 'DEMO-%'))
+                ->get();
             foreach ($products as $product) {
                 $product->images()->delete();
                 $product->stockMovements()->delete();
-                $product->inquiries()->delete();
+                // Merchant inquiries on a presentation copy are flagged
+                // presentation themselves; remove them with the copy.
                 // order_items.product_id is nullOnDelete and order items
                 // keep their own snapshots, so history stays intact.
+                $product->inquiries()->where('is_presentation', true)->delete();
+                $product->inquiries()->update(['product_id' => null]);
                 $product->forceDelete();
             }
 
-            $categories = Category::withTrashed()->where('slug', 'demo-category')->get();
+            $categories = Category::withTrashed()
+                ->where(fn ($query) => $query->where('is_presentation', true)
+                    ->orWhere('slug', 'demo-category'))
+                ->get();
             foreach ($categories as $category) {
+                // Merchant products are never deleted with a category;
+                // the FK nulls their category instead.
                 $category->forceDelete();
             }
 
-            $banners = Banner::query()->where('title', 'بنر تجريبي')->delete();
-            $pages = StorePage::query()->where('slug', 'demo-page')->delete();
+            $banners = Banner::query()
+                ->where(fn ($query) => $query->where('is_presentation', true)
+                    ->orWhere('title', 'بنر تجريبي'))
+                ->delete();
+            $pages = StorePage::query()
+                ->where(fn ($query) => $query->where('is_presentation', true)
+                    ->orWhere('slug', 'demo-page'))
+                ->delete();
 
             return [
                 'products' => $products->count(),
@@ -52,7 +71,7 @@ class RemoveDemoData extends Command
 
         app(AuditLogger::class)->log('catalog.demo_removed', null, null, $counts);
 
-        $this->info("أُزيلت البيانات التجريبية: {$counts['products']} منتج، {$counts['categories']} تصنيف، {$counts['banners']} بنر، {$counts['pages']} صفحة.");
+        $this->info("أُزيلت بيانات العرض: {$counts['products']} منتج، {$counts['categories']} تصنيف، {$counts['banners']} بنر، {$counts['pages']} صفحة.");
 
         return self::SUCCESS;
     }

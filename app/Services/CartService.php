@@ -27,6 +27,7 @@ class CartService
         $items = $this->raw($session);
         $current = $items[$product->id]['quantity'] ?? 0;
         $this->assertQuantity($current + $quantity);
+        $this->assertProductQuantity($product, $current + $quantity);
         if (! isset($items[$product->id]) && count($items) >= self::MAX_LINES) {
             throw ValidationException::withMessages(['cart' => 'السلة ممتلئة؛ أكمل الطلب الحالي أولًا.']);
         }
@@ -47,6 +48,10 @@ class CartService
             unset($items[$productId]);
         } else {
             $this->assertQuantity($quantity);
+            $product = Product::query()->find($productId);
+            if ($product !== null) {
+                $this->assertProductQuantity($product, $quantity);
+            }
             $items[$productId]['quantity'] = $quantity;
         }
         $session->put(self::SESSION_KEY, $items);
@@ -115,8 +120,10 @@ class CartService
             $unitMinor = Money::toMinor((string) $product->price);
             $priceChanged = Money::toMinor($item['price_at_add'] ?? null) !== $unitMinor;
             $available = $product->availableQuantity();
-            $issue = null;
-            if ($quantity > $available) {
+            $issue = $product->quantityIssue($quantity);
+            if ($issue !== null) {
+                $hasIssues = true;
+            } elseif ($quantity > $available) {
                 $issue = $available > 0
                     ? 'المتاح حاليًا '.$available.' فقط من هذا المنتج.'
                     : 'هذا المنتج غير متوفر حاليًا.';
@@ -139,6 +146,8 @@ class CartService
                 'price_at_add' => $item['price_at_add'] ?? null,
                 'price_changed' => $priceChanged,
                 'available_quantity' => $available,
+                'min_order_quantity' => $product->min_order_quantity,
+                'order_multiple' => $product->order_multiple,
                 'line_total' => Money::toDecimal($lineMinor),
                 'issue' => $issue,
             ];
@@ -180,8 +189,16 @@ class CartService
     {
         if (! $product->isPurchasable()) {
             throw ValidationException::withMessages([
-                'product' => 'هذا المنتج غير متاح للشراء المباشر (سعر استفسار أو غير منشور).',
+                'product' => 'هذا المنتج غير متاح للشراء المباشر؛ بيانات البيع المعتمدة غير مكتملة (سعر معتمد ووحدة بيع ومخزون معروف).',
             ]);
+        }
+    }
+
+    private function assertProductQuantity(Product $product, int $quantity): void
+    {
+        $issue = $product->quantityIssue($quantity);
+        if ($issue !== null) {
+            throw ValidationException::withMessages(['quantity' => $issue]);
         }
     }
 

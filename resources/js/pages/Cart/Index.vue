@@ -13,6 +13,11 @@ function setQuantity(productId: number, quantity: number) {
     router.patch(`/cart/${productId}`, { quantity }, { preserveScroll: true });
 }
 
+function stepQuantity(line: { product_id: number; quantity: number; order_multiple?: number | null }, direction: number) {
+    const step = line.order_multiple ?? 1;
+    setQuantity(line.product_id, Math.max(0, line.quantity + direction * step));
+}
+
 function remove(productId: number) {
     router.delete(`/cart/${productId}`, { preserveScroll: true });
 }
@@ -106,21 +111,22 @@ function clear() {
                                         <td class="numeric">{{ line.unit_price ? `${formatMoney(line.unit_price ?? 0)} ر.س` : '—' }}</td>
                                         <td>
                                             <div class="qty-control">
-                                                <button type="button" aria-label="إنقاص" @click="setQuantity(line.product_id, line.quantity - 1)">
+                                                <button type="button" aria-label="إنقاص" @click="stepQuantity(line, -1)">
                                                     <StoreIcon name="minus" :size="14" />
                                                 </button>
                                                 <input
                                                     type="number"
                                                     min="0"
+                                                    :step="line.order_multiple ?? 1"
                                                     :value="line.quantity"
                                                     aria-label="الكمية"
                                                     @change="setQuantity(line.product_id, Number(($event.target as HTMLInputElement).value))"
                                                 >
-                                                <button type="button" aria-label="زيادة" @click="setQuantity(line.product_id, line.quantity + 1)">
+                                                <button type="button" aria-label="زيادة" @click="stepQuantity(line, 1)">
                                                     <StoreIcon name="plus" :size="14" />
                                                 </button>
                                             </div>
-                                            <small class="commerce-muted">المتاح: {{ line.available_quantity }}</small>
+                                            <small class="commerce-muted">المتاح: {{ line.available_quantity }}<template v-if="line.min_order_quantity"> · الحد الأدنى: {{ line.min_order_quantity }}</template><template v-if="line.order_multiple"> · بمضاعفات {{ line.order_multiple }}</template></small>
                                         </td>
                                         <td class="numeric"><strong>{{ formatMoney(line.line_total) }} ر.س</strong></td>
                                         <td>

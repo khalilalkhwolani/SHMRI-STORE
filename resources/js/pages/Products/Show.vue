@@ -22,15 +22,22 @@ const lightboxOpen = ref(false);
 const page = usePage<SharedPageProps>();
 const inquiryEnabled = computed(() => page.props.store?.inquiryEnabled !== false);
 const salesEnabled = computed(() => page.props.store?.salesEnabled === true);
-const canBuy = computed(() => salesEnabled.value && props.product.price_type === 'fixed'
-    && props.product.price !== null
+const canBuy = computed(() => salesEnabled.value && props.product.is_purchasable === true
     && (props.product.available_quantity ?? props.product.stock_quantity) > 0);
-const showSku = computed(() => !/^(DRAFT-|DEMO-)/.test(props.product.sku));
+const pimRows = computed(() => [
+    props.product.size_label ? ['المقاس', props.product.size_label] : null,
+    props.product.color_label ? ['اللون', props.product.color_label] : null,
+    props.product.pack_quantity ? ['عدد القطع بالعبوة', String(props.product.pack_quantity)] : null,
+    props.product.min_order_quantity ? ['الحد الأدنى للطلب', `${props.product.min_order_quantity} ${props.product.unit_label}`] : null,
+    props.product.order_multiple ? ['مضاعفات الطلب', `${props.product.order_multiple} ${props.product.unit_label}`] : null,
+].filter((row): row is [string, string] => row !== null));
+const showSku = computed(() => !/^(DRAFT-|DEMO-|PRES-)/.test(props.product.sku));
 const availabilityLabel = computed(() => {
+    if (props.product.stock_tracked === false) return 'التوفر والكمية يُؤكدان عند الاستفسار';
     if ((props.product.available_quantity ?? props.product.stock_quantity) > 0) return 'متوفر حسب الرصيد المسجل';
     return props.product.price_type === 'inquiry' ? 'التوفر والكمية يُؤكدان عند الاستفسار' : 'غير متوفر حاليًا';
 });
-const buyQuantity = ref(1);
+const buyQuantity = ref(props.product.minimum_valid_quantity ?? 1);
 function addToCart() {
     router.post('/cart', { product_id: props.product.id, quantity: buyQuantity.value });
 }
@@ -216,14 +223,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                     <div class="detail-price-box">
                         <div class="detail-price">
                             <strong v-if="product.price_type === 'fixed' && product.price !== null" class="numeric">
-                                {{ formatMoney(product.price) }} <small>ر.س</small>
+                                {{ formatMoney(product.price) }} <small>ر.س / {{ product.price_unit_label || product.unit_label }}</small>
                             </strong>
                             <strong v-else>السعر عند الاستفسار</strong>
                             <span>السعر النهائي وتأكيد الكميات يتمان بعد مراجعة الاستفسار من المؤسسة.</span>
                         </div>
                         <div v-if="canBuy" class="buy-box">
                             <label>الكمية
-                                <input v-model.number="buyQuantity" type="number" min="1" class="buy-qty">
+                                <input v-model.number="buyQuantity" type="number" :min="product.minimum_valid_quantity ?? 1" :step="product.order_multiple ?? 1" class="buy-qty">
                             </label>
                             <button type="button" class="button button-primary" @click="addToCart">أضف إلى السلة</button>
                         </div>
@@ -245,9 +252,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                         </a>
                     </div>
 
-                    <div v-if="product.specifications && Object.keys(product.specifications).length" class="specifications">
+                    <div v-if="pimRows.length || (product.specifications && Object.keys(product.specifications).length)" class="specifications">
                         <h2>المواصفات الفنية</h2>
                         <dl>
+                            <div v-for="[label, value] in pimRows" :key="label">
+                                <dt>{{ label }}</dt>
+                                <dd>{{ value }}</dd>
+                            </div>
                             <div v-for="(value, key) in product.specifications" :key="key">
                                 <dt>{{ key }}</dt>
                                 <dd>{{ value }}</dd>

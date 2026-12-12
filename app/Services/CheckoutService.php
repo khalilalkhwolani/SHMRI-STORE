@@ -135,6 +135,10 @@ class CheckoutService
                     if ($product === null || ! $product->isPurchasable()) {
                         throw ValidationException::withMessages(['cart' => 'منتج في السلة لم يعد متاحًا للشراء المباشر.']);
                     }
+                    $quantityIssue = $product->quantityIssue((int) $item['quantity']);
+                    if ($quantityIssue !== null) {
+                        throw ValidationException::withMessages(['quantity' => $quantityIssue]);
+                    }
                     if ((int) $item['quantity'] > $product->availableQuantity()) {
                         throw ValidationException::withMessages([
                             'stock' => 'الكمية المتاحة من «'.$product->name.'» لا تكفي؛ لم يُنشأ الطلب ولم يُحجز أي بند.',
@@ -187,6 +191,7 @@ class CheckoutService
                     'idempotency_scope_hash' => $scopeHash,
                     'idempotency_key_hash' => $keyHash,
                     'content_fingerprint' => $fingerprint,
+                    'is_presentation' => $products->contains(fn (Product $p): bool => (bool) $p->is_presentation),
                     'policy_accepted_at' => now(),
                     'policy_text_snapshot' => $this->settings->get('checkout_policy_text'),
                 ]);

@@ -50,7 +50,7 @@ class HandleInertiaRequests extends Middleware
                 ->limit(6)
                 ->get(['id', 'name', 'slug']),
             'policyPages' => fn () => StorePage::query()
-                ->where('is_published', true)
+                ->visibleForStorefront()
                 ->orderBy('title')
                 ->get(['id', 'title', 'slug']),
             'cartCount' => fn () => app(CartService::class)->count($request->session()),

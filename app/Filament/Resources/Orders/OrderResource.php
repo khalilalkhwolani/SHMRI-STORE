@@ -89,12 +89,16 @@ class OrderResource extends Resource
             TextColumn::make('fulfillment_status')->label('التنفيذ')->badge()
                 ->formatStateUsing(fn (string $state) => Order::FULFILLMENT_LABELS[$state] ?? $state),
             TextColumn::make('total')->label('الإجمالي')->money('SAR')->sortable(),
+            TextColumn::make('is_presentation')->label('النطاق')->badge()
+                ->formatStateUsing(fn ($state) => $state ? 'طلب عرض' : 'طلب مؤسسة')
+                ->color(fn ($state) => $state ? 'warning' : 'success'),
             TextColumn::make('needs_review')->label('مراجعة')
                 ->formatStateUsing(fn ($state) => $state ? '⚠ يحتاج مراجعة' : '—'),
         ])->filters([
             SelectFilter::make('status')->label('حالة الطلب')->options(Order::STATUS_LABELS),
             SelectFilter::make('payment_status')->label('حالة الدفع')->options(Order::PAYMENT_LABELS),
             SelectFilter::make('fulfillment_status')->label('حالة التنفيذ')->options(Order::FULFILLMENT_LABELS),
+            SelectFilter::make('is_presentation')->label('النطاق')->options([0 => 'طلبات المؤسسة', 1 => 'طلبات العرض']),
         ])->defaultSort('created_at', 'desc');
     }
 

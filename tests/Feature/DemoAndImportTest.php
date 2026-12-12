@@ -41,7 +41,10 @@ it('never seeds demo data from DatabaseSeeder, even with the flag on', function 
 
 it('removes leftover demo data with shmri:remove-demo-data', function (): void {
     (new DemoDataSeeder)->run();
-    expect(Product::query()->published()->count())->toBe(2);
+    // Presentation/demo records are structurally hidden from the storefront
+    // in every mode; only copies of merchant products show in presentation.
+    expect(Product::query()->published()->count())->toBe(0)
+        ->and(Product::query()->presentation()->count())->toBe(2);
 
     $this->artisan('shmri:remove-demo-data')->assertSuccessful();
 

@@ -125,7 +125,7 @@ class Order extends Model
         'review_reason', 'guest_token_hash', 'guest_token_expires_at',
         'guest_token_revoked_at', 'idempotency_scope_hash',
         'idempotency_key_hash', 'content_fingerprint', 'policy_accepted_at',
-        'policy_text_snapshot', 'admin_notes',
+        'policy_text_snapshot', 'admin_notes', 'is_presentation',
     ];
 
     protected $hidden = ['guest_token_hash', 'idempotency_scope_hash', 'idempotency_key_hash', 'content_fingerprint'];
@@ -140,6 +140,7 @@ class Order extends Model
             'total' => 'decimal:2',
             'prices_include_tax' => 'boolean',
             'needs_review' => 'boolean',
+            'is_presentation' => 'boolean',
             'reservation_expires_at' => 'datetime',
             'confirmed_at' => 'datetime',
             'cancelled_at' => 'datetime',
@@ -149,6 +150,11 @@ class Order extends Model
             'guest_token_revoked_at' => 'datetime',
             'policy_accepted_at' => 'datetime',
         ];
+    }
+
+    public function scopeMerchant($query)
+    {
+        return $query->where('is_presentation', false);
     }
 
     public function items(): HasMany

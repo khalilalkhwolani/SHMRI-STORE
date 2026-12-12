@@ -216,12 +216,36 @@ scheduled in the foundation-gaps phase). Full record:
   renders an explanatory notice instead of 404/disappearing.
 - `php artisan shmri:presentation` prepares the complete store for
   showing to the establishment owner in one command: sales mode,
-  prices and stock on published products, pickup, cash on delivery
-  and bank transfer (generic transfer instructions, no invented
-  account data; editable from admin settings). Prices stay editable
-  from the admin panel and are not recorded as merchant-approved
-  prices. Blocked in production; `--off` restores inquiry mode
-  without deleting orders or data.
+  prices and stock, pickup, cash on delivery and bank transfer
+  (generic transfer instructions, no invented account data). Since
+  ADR-017 this runs on isolated presentation copies only — merchant
+  products, prices, stock and settings are never written; `--off`
+  restores the exact prior merchant settings. Blocked in production.
 - No demo wording appears anywhere in the storefront, admin panel or
   order document (regression-tested). Production remains
   inquiry-only with no real sales or payment activated.
+
+## Presentation isolation + PIM (2026-12-12, Implemented/Tested; Activated = nothing)
+- Phase 1: `is_presentation` isolation across products/categories/
+  banners/pages/orders/inquiries (migration `..._000015`), presentation
+  copies linked by `presentation_source_id`, settings snapshot/restore,
+  legacy generated price/stock cleanup that preserves owner edits,
+  storefront/sitemap/export exclusion and bundle-import refusal of
+  presentation records in every environment. Seeded demo records are
+  flagged and never reach the storefront in any mode.
+- Phase 2 PIM: structured `size_label`/`color_label`/`pack_quantity`/
+  `price_unit_label`/`min_order_quantity`/`order_multiple` (nullable,
+  no assumed values) + `stock_tracked` in model, Filament and
+  storefront; purchase blocked server-side and in UI without approved
+  price/unit/known stock; min/multiple enforced in cart and checkout.
+- Catalog bundle v2: merchant-only export with PIM fields, media and
+  Arabic import instructions; create-only idempotent import,
+  descriptive-only `--overwrite`, protected price/stock/image/publish
+  state, opening balance via `InventoryService`. Owner bundle delivered
+  at `~/workspace/shmri-store-analysis/catalog-bundle.zip` (6 categories,
+  10 products, 10 actual product images; re-import verified idempotent).
+- Verified locally: Pest 97 passed / 1293 assertions (8 new
+  presentation-isolation/PIM tests), Pint clean on changed files,
+  `npm run typecheck` and `npm run build` green, live presentation
+  on/off on the display database with merchant rows untouched.
+  Production sales/payment remain not Activated.

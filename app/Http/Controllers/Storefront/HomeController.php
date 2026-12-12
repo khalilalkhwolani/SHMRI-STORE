@@ -56,7 +56,7 @@ class HomeController
             ->values();
 
         return Inertia::render('Home', [
-            'banners' => Banner::query()->where('is_active', true)->orderBy('sort_order')->limit(3)->get(),
+            'banners' => Banner::query()->visibleForStorefront()->orderBy('sort_order')->limit(3)->get(),
             'categories' => $categories,
             'showcaseImages' => $showcaseImages,
             'featuredProducts' => Product::query()

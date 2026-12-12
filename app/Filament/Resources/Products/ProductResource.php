@@ -58,7 +58,14 @@ class ProductResource extends Resource
             Textarea::make('short_description')->label('وصف مختصر')->rows(2)->maxLength(300),
             Textarea::make('description')->label('الوصف')->rows(5),
             KeyValue::make('specifications')->label('المواصفات')->keyLabel('المواصفة')->valueLabel('القيمة'),
-            TextInput::make('unit_label')->label('وحدة البيع')->required()->default('قطعة')->maxLength(50)->helperText('وحدة بيع واحدة لهذا المنتج (مثال: كرتون، ربطة، قطعة).'),
+            TextInput::make('unit_label')->label('وحدة البيع')->required()->default('قطعة')->maxLength(50)->helperText('وحدة بيع واحدة لهذا المنتج (مثال: كرتون، ربطة، قطعة). وحدة غير معتمدة مثل «حسب الاستفسار» تمنع الشراء المباشر.'),
+            TextInput::make('size_label')->label('المقاس')->maxLength(80)->helperText('اتركه فارغًا إن لم ينطبق.'),
+            TextInput::make('color_label')->label('اللون')->maxLength(80)->helperText('اتركه فارغًا إن لم ينطبق.'),
+            TextInput::make('pack_quantity')->label('عدد القطع بالعبوة')->numeric()->integer()->minValue(1)->helperText('اتركه فارغًا إن لم ينطبق؛ لا تُفترض قيمة.'),
+            TextInput::make('price_unit_label')->label('وحدة السعر')->maxLength(50)->helperText('مثال: لكل كرتون. فارغ = وحدة البيع نفسها.'),
+            TextInput::make('min_order_quantity')->label('الحد الأدنى للطلب')->numeric()->integer()->minValue(1)->helperText('فارغ = غير مفعّل. يُفرض في السلة وإتمام الطلب.'),
+            TextInput::make('order_multiple')->label('مضاعفات الطلب')->numeric()->integer()->minValue(1)->helperText('فارغ = غير مفعّل. مثال: 6 يعني الكمية 6 أو 12 أو 18.'),
+            Toggle::make('stock_tracked')->label('المخزون معروف ومتتبَّع')->default(true)->helperText('أوقفه إن كان الرصيد غير معروف؛ عندها لا يُشترى المنتج مباشرة حتى يُسجَّل رصيد معروف.'),
             Select::make('price_type')->label('طريقة عرض السعر')->options(['inquiry' => 'استفسار عن السعر', 'fixed' => 'سعر محدد'])->required()->default('inquiry')->live(),
             TextInput::make('price')->label('السعر (ريال سعودي)')->numeric()->minValue(0)->visible(fn (Get $get): bool => $get('price_type') === 'fixed')->required(fn (Get $get): bool => $get('price_type') === 'fixed'),
             TextInput::make('stock_quantity')->label('الرصيد الحالي')->disabled()->dehydrated(false)->helperText('يتم تعديل المخزون من إجراء حركة المخزون في جدول المنتجات.'),
@@ -80,7 +87,14 @@ class ProductResource extends Resource
                 TextColumn::make('sku')->label('SKU')->searchable(),
                 TextColumn::make('category.name')->label('التصنيف')->placeholder('بدون تصنيف'),
                 TextColumn::make('price')->label('السعر')->formatStateUsing(fn ($state, Product $record) => $record->price_type === 'fixed' && $state !== null ? number_format((float) $state, 2).' ر.س' : 'استفسار'),
-                TextColumn::make('stock_quantity')->label('المخزون')->sortable(),
+                TextColumn::make('stock_quantity')->label('المخزون')->sortable()
+                    ->formatStateUsing(fn ($state, Product $record) => $record->stock_tracked ? $state : 'غير معروف'),
+                TextColumn::make('is_presentation')->label('النطاق')->badge()
+                    ->formatStateUsing(fn ($state) => $state ? 'نسخة عرض' : 'مؤسسة')
+                    ->color(fn ($state) => $state ? 'warning' : 'success'),
+                TextColumn::make('is_purchasable')->label('قابل للشراء')->badge()
+                    ->formatStateUsing(fn ($state) => $state ? 'نعم' : 'لا')
+                    ->color(fn ($state) => $state ? 'success' : 'gray'),
                 TextColumn::make('status')->label('النشر')->badge()->formatStateUsing(fn (string $state) => match ($state) {
                     'published' => 'منشور', 'archived' => 'مؤرشف', default => 'مسودة'
                 }),
@@ -90,6 +104,7 @@ class ProductResource extends Resource
             ->filters([
                 SelectFilter::make('status')->label('حالة النشر')->options(['draft' => 'مسودة', 'published' => 'منشور', 'archived' => 'مؤرشف']),
                 SelectFilter::make('category')->label('التصنيف')->relationship('category', 'name'),
+                SelectFilter::make('is_presentation')->label('النطاق')->options([0 => 'منتجات المؤسسة', 1 => 'نسخ العرض']),
             ])
             ->recordActions([
                 EditAction::make()->label('تعديل'),

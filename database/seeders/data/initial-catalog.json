@@ -50,7 +50,9 @@
       "specifications": {
         "المقاس الظاهر": "7 أونصات (7OZ)",
         "التعبئة الظاهرة": "ربطة 50 كوب / كرتون"
-      }
+      },
+      "size_label": "7 أونصات (7OZ)",
+      "pack_quantity": 50
     },
     {
       "category": "paper-cups",
@@ -63,7 +65,8 @@
       "specifications": {
         "اللون والتصميم": "أحمر مطبوع Hot Coffee",
         "النوع": "أكواب ورقية"
-      }
+      },
+      "color_label": "أحمر"
     },
     {
       "category": "paper-cups",
@@ -76,7 +79,8 @@
       "specifications": {
         "اللون": "أسود بحافة بيضاء",
         "النوع": "أكواب ورقية"
-      }
+      },
+      "color_label": "أسود"
     },
     {
       "category": "paper-cups",
@@ -89,7 +93,8 @@
       "specifications": {
         "اللون والتصميم": "بني داكن مطبوع برسم القهوة",
         "النوع": "أكواب قهوة ورقية"
-      }
+      },
+      "color_label": "بني داكن"
     },
     {
       "category": "plastic-cups",
@@ -102,7 +107,8 @@
       "specifications": {
         "اللون": "أبيض",
         "المادة": "بلاستيك"
-      }
+      },
+      "color_label": "أبيض"
     },
     {
       "category": "sauce-containers",
@@ -115,7 +121,8 @@
       "specifications": {
         "الألوان الظاهرة": "شفاف / أسود / أبيض",
         "الملحقات": "أغطية مطابقة"
-      }
+      },
+      "color_label": "شفاف / أسود / أبيض"
     },
     {
       "category": "packaging-boxes",
@@ -128,7 +135,8 @@
       "specifications": {
         "الشكل": "علب بيتزا كرتونية مطبوعة",
         "الأحجام": "مقاسات متعددة"
-      }
+      },
+      "color_label": "أحمر"
     },
     {
       "category": "paper-bags",
@@ -141,7 +149,9 @@
       "specifications": {
         "المقاسات الظاهرة": "رقم 1، 2، 3، 5، 7، 8، 9",
         "الخامة واللون": "ورق كرافت بني"
-      }
+      },
+      "size_label": "رقم 1، 2، 3، 5، 7، 8، 9",
+      "color_label": "بني (كرافت)"
     },
     {
       "category": "paper-and-tissues",
@@ -154,7 +164,8 @@
       "specifications": {
         "اللون": "أبيض",
         "النوع": "رول ورقي كبير"
-      }
+      },
+      "color_label": "أبيض"
     },
     {
       "category": "paper-and-tissues",
@@ -167,7 +178,8 @@
       "specifications": {
         "اللون": "أبيض",
         "الشكل": "رولات ورقية"
-      }
+      },
+      "color_label": "أبيض"
     }
   ]
 }

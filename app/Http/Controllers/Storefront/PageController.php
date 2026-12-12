@@ -20,7 +20,7 @@ class PageController
 
     public function policy(string $slug): Response
     {
-        $page = StorePage::query()->where('slug', $slug)->where('is_published', true)->firstOrFail();
+        $page = StorePage::query()->visibleForStorefront()->where('slug', $slug)->firstOrFail();
 
         return Inertia::render('Content/Policy', ['page' => $page]);
     }

@@ -16,8 +16,10 @@ class InquiryController
         $data = $request->validated();
         unset($data['website']);
 
+        $data['is_presentation'] = false;
         if (! empty($data['product_id'])) {
-            Product::query()->published()->findOrFail($data['product_id']);
+            $product = Product::query()->published()->findOrFail($data['product_id']);
+            $data['is_presentation'] = (bool) $product->is_presentation;
         }
 
         Inquiry::query()->create($data);

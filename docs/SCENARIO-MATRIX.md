@@ -17,3 +17,11 @@
 | TC-012 | Last unit concurrent sale | Not applicable; direct sales disabled | Deferred |
 | TC-013 | Payment webhook replay | Not applicable; no payment integration | Deferred |
 | TC-014 | Tax invoice generation | Not applicable; no invoicing integration | Deferred |
+| TC-015 | Presentation on/off | Merchant products, prices, stock and settings unchanged; copies shown only during presentation; settings restored exactly | Pest (PresentationIsolationAndPimTest) |
+| TC-016 | Legacy generated price/stock on merchant row | Untouched values reverted; owner-edited price kept | Pest |
+| TC-017 | Presentation/demo data in merchant mode or production | Invisible on storefront/sitemap; copies not purchasable in production | Pest |
+| TC-018 | Catalog export/import with presentation records | Export merchant-only; import refuses presentation records in every environment | Pest |
+| TC-019 | Purchase without approved price/unit/known stock | Blocked server-side (cart) and hidden in UI | Pest |
+| TC-020 | Min order quantity / order multiple | Enforced in cart add/update and re-validated at checkout; null = disabled | Pest |
+| TC-021 | Catalog re-import after owner edits | Price, stock, image, publish state and edits protected; idempotent, no duplicates | Pest |
+| TC-022 | Bundle restore on fresh catalog | PIM fields, media and opening stock (as stock movement) restored | Pest |

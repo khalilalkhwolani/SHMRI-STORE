@@ -62,6 +62,9 @@ class InquiryResource extends Resource
             TextColumn::make('product.name')->label('المنتج')->placeholder('استفسار عام'),
             TextColumn::make('quantity')->label('الكمية')->placeholder('—'),
             TextColumn::make('message')->label('الرسالة')->limit(45)->placeholder('—'),
+            TextColumn::make('is_presentation')->label('النطاق')->badge()
+                ->formatStateUsing(fn ($state) => $state ? 'استفسار عرض' : 'استفسار مؤسسة')
+                ->color(fn ($state) => $state ? 'warning' : 'success'),
             TextColumn::make('status')->label('الحالة')->badge()->formatStateUsing(fn (string $state) => match ($state) {
                 'in_progress' => 'قيد المتابعة', 'answered' => 'تم الرد', 'closed' => 'مغلق', default => 'جديد',
             }),
@@ -69,6 +72,7 @@ class InquiryResource extends Resource
             SelectFilter::make('status')->label('الحالة')->options([
                 'new' => 'جديد', 'in_progress' => 'قيد المتابعة', 'answered' => 'تم الرد', 'closed' => 'مغلق',
             ]),
+            SelectFilter::make('is_presentation')->label('النطاق')->options([0 => 'استفسارات المؤسسة', 1 => 'استفسارات العرض']),
         ])->recordActions([
             EditAction::make()->label('متابعة'),
             DeleteAction::make()->label('حذف')->requiresConfirmation(),

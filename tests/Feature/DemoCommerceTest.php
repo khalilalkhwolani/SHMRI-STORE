@@ -30,7 +30,7 @@ it('shows cart and order tracking in inquiry mode instead of hiding them', funct
         ->assertSessionHas('error');
 });
 
-it('presentation command enables a complete real-looking store and --off restores inquiry', function (): void {
+it('presentation command enables a complete store on isolated copies and --off restores merchant settings', function (): void {
     $product = Product::factory()->create([
         'price_type' => 'inquiry',
         'price' => null,
@@ -46,13 +46,21 @@ it('presentation command enables a complete real-looking store and --off restore
         ->and($methods->pluck('label')->all())->toBe(['الدفع عند الاستلام', 'تحويل بنكي'])
         ->and($methods->firstWhere('key', 'bank_transfer')['instructions'])->not->toBeEmpty();
 
+    // Merchant row is never written by presentation.
     $product->refresh();
-    expect($product->price_type)->toBe('fixed')
-        ->and($product->price)->not->toBeNull()
-        ->and($product->availableQuantity())->toBeGreaterThanOrEqual(50);
+    expect($product->price_type)->toBe('inquiry')
+        ->and($product->price)->toBeNull()
+        ->and($product->stock_quantity)->toBe(0);
+
+    // The storefront sells the isolated presentation copy instead.
+    $copy = Product::query()->presentation()->where('presentation_source_id', $product->id)->firstOrFail();
+    expect($copy->price_type)->toBe('fixed')
+        ->and($copy->price)->not->toBeNull()
+        ->and($copy->availableQuantity())->toBeGreaterThanOrEqual(50)
+        ->and(Product::query()->published()->pluck('id')->all())->toBe([$copy->id]);
 
     // Full path: cart -> checkout (manual methods) -> COD order.
-    $this->post('/cart', ['product_id' => $product->id, 'quantity' => 1])->assertRedirect();
+    $this->post('/cart', ['product_id' => $copy->id, 'quantity' => 1])->assertRedirect();
 
     $this->get('/checkout')
         ->assertOk()
@@ -74,12 +82,13 @@ it('presentation command enables a complete real-looking store and --off restore
     $response->assertRedirect();
 
     $order = Order::query()->latest('id')->firstOrFail();
-    expect($order->payment_status)->toBe('unpaid')
+    expect($order->is_presentation)->toBeTrue()
+        ->and($order->payment_status)->toBe('unpaid')
         ->and($order->paymentLabel())->toBe('الدفع عند الاستلام')
         ->and($order->paymentMethodLabel())->toBe('الدفع عند الاستلام');
 
     // Bank transfer order waits for the transfer, never claims collection.
-    $this->post('/cart', ['product_id' => $product->id, 'quantity' => 1])->assertRedirect();
+    $this->post('/cart', ['product_id' => $copy->id, 'quantity' => 1])->assertRedirect();
     $this->post('/checkout', [
         'guest_name' => 'عميل المؤسسة',
         'guest_phone' => '0501234567',
@@ -94,7 +103,8 @@ it('presentation command enables a complete real-looking store and --off restore
         ->and($bankOrder->paymentLabel())->toBe('بانتظار التحويل')
         ->and($bankOrder->paymentMethodLabel())->toBe('تحويل بنكي');
 
-    // --off: back to inquiry, presentation prices reverted, orders preserved.
+    // --off: merchant settings restored, copies hidden, orders preserved,
+    // merchant product still exactly as it was.
     $this->artisan('shmri:presentation', ['--off' => true])->assertSuccessful();
 
     $settings = app(StoreSettings::class);
@@ -105,7 +115,11 @@ it('presentation command enables a complete real-looking store and --off restore
     $product->refresh();
     expect($product->price_type)->toBe('inquiry')
         ->and($product->price)->toBeNull()
-        ->and(Order::query()->whereKey($order->id)->exists())->toBeTrue();
+        ->and($product->stock_quantity)->toBe(0)
+        ->and($product->reserved_quantity)->toBe(0)
+        ->and(Product::query()->published()->pluck('id')->all())->toBe([$product->id])
+        ->and(Order::query()->whereKey($order->id)->exists())->toBeTrue()
+        ->and(Order::query()->merchant()->count())->toBe(0);
 
     $this->get('/cart')->assertOk();
     $this->get('/orders/track')->assertOk();

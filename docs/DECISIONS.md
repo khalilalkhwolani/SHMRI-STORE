@@ -127,6 +127,41 @@ mandatory regulatory requirements or mandatory security controls.
   publishing/deploying each require an explicit owner decision. Documentation
   corrections land as their own independent commit without code/DB changes.
 
+## ADR-017: Presentation data isolation and structured PIM fields
+- Status: Implemented/Tested 2026-12-12 (engineering decision under the
+  SHMRI V1 completion directive; not a merchant commercial decision and
+  it invents no merchant values).
+- Decision: presentation/demo records are structurally isolated from
+  merchant data by `is_presentation` on products, categories, banners,
+  store pages, orders and inquiries. `shmri:presentation` never writes
+  generated prices or stock onto merchant products; it syncs isolated
+  presentation copies (`presentation_source_id` -> merchant product)
+  that mirror the published catalog, and the storefront shows copies
+  only while presentation is active outside production. Merchant
+  settings are snapshotted before enabling and restored exactly on
+  `--off`; stopping presentation deletes nothing and never reverts an
+  owner edit (including an owner-edited copy price). Legacy generated
+  prices/stock written onto merchant rows by the pre-isolation command
+  are cleaned only while untouched. Catalog export contains merchant
+  records only; bundle import refuses presentation records in every
+  environment. Presentation orders/inquiries are flagged and excluded
+  from merchant statistics.
+- PIM: `products.size_label`, `color_label`, `pack_quantity`,
+  `price_unit_label`, `min_order_quantity` and `order_multiple` are
+  structured nullable fields (null = not applicable / not configured,
+  never assumed), alongside the one sale unit `products.unit_label`
+  and one SKU per product (ADR-015 unchanged, no variants).
+  `products.stock_tracked=false` means the balance is unknown.
+  Purchase requires complete approved sale data server-side: published,
+  fixed price > 0, approved sale unit, known stock, active merchant
+  category; min/multiple rules are enforced in cart and checkout.
+- Catalog bundle v2 carries the PIM fields and Arabic import
+  instructions. Import is create-only by default and idempotent;
+  `--overwrite` syncs descriptive fields only and always protects
+  price, stock balance, main image, publish status and category
+  activation. Opening balances enter through `InventoryService` with a
+  `stock_movements` record; existing media files are never overwritten.
+
 ## Configurable without commercial assumption (build now, values later)
 - Payment methods/providers, delivery areas/fees/free-delivery threshold,
   minimum order, reservation expiry, tax display — settings with safe

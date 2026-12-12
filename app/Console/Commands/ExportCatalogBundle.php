@@ -9,8 +9,11 @@ use Illuminate\Support\Facades\Storage;
 use ZipArchive;
 
 /**
- * Exports all categories, products, gallery images and public media files into
- * a self-contained ZIP archive for reliable deployment to staging/hosting.
+ * Exports merchant categories, products (with structured PIM fields),
+ * gallery images and public media files into a self-contained ZIP for
+ * reliable deployment to staging/hosting. Presentation/demo records are
+ * never exported, so a bundle can never carry generated prices, stock,
+ * orders or customers into another environment.
  */
 class ExportCatalogBundle extends Command
 {
@@ -39,12 +42,12 @@ class ExportCatalogBundle extends Command
         $missing = [];
         $mediaFiles = [];
 
-        $categories = Category::query()
+        $categories = Category::query()->merchant()
             ->orderBy('sort_order')
             ->get(['name', 'slug', 'description', 'sort_order', 'is_active'])
             ->toArray();
 
-        $products = Product::query()
+        $products = Product::query()->merchant()
             ->with(['category:id,slug', 'images' => fn ($q) => $q->orderBy('sort_order')])
             ->orderBy('id')
             ->get()
@@ -80,6 +83,13 @@ class ExportCatalogBundle extends Command
                     'description' => $product->description,
                     'specifications' => $product->specifications,
                     'unit_label' => $product->unit_label,
+                    'size_label' => $product->size_label,
+                    'color_label' => $product->color_label,
+                    'pack_quantity' => $product->pack_quantity,
+                    'price_unit_label' => $product->price_unit_label,
+                    'min_order_quantity' => $product->min_order_quantity,
+                    'order_multiple' => $product->order_multiple,
+                    'stock_tracked' => (bool) $product->stock_tracked,
                     'price' => $product->price !== null ? (string) $product->price : null,
                     'currency' => $product->currency,
                     'price_type' => $product->price_type,
@@ -113,11 +123,13 @@ class ExportCatalogBundle extends Command
         }
 
         $manifest = [
+            'format_version' => 2,
             'exported_at' => now()->toIso8601String(),
             'categories' => $categories,
             'products' => $products,
         ];
         $zip->addFromString('catalog.json', (string) json_encode($manifest, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+        $zip->addFromString('README-IMPORT-AR.txt', self::importInstructions());
 
         foreach (array_keys($mediaFiles) as $relativePath) {
             $bytes = $disk->get($relativePath);
@@ -137,5 +149,30 @@ class ExportCatalogBundle extends Command
         ));
 
         return self::SUCCESS;
+    }
+
+    private static function importInstructions(): string
+    {
+        return <<<'TXT'
+        حزمة كتالوج مؤسسة سعود الشمري للبلاستيك
+        ======================================
+
+        المحتوى: catalog.json (التصنيفات والمنتجات ومواصفاتها) ومجلد media
+        (صور المنتجات الفعلية). لا تحتوي الحزمة أي بيانات عرض أو طلبات أو عملاء.
+
+        الاستيراد على بيئة جديدة أو قائمة:
+          php artisan shmri:import-catalog <مسار-الحزمة.zip>
+
+        - الاستيراد الافتراضي إنشاء فقط: المنتجات الموجودة (بنفس SKU) تُتخطى،
+          فلا تُمس تعديلات المالك ولا الأسعار ولا الأرصدة ولا الصور.
+        - لإعادة استيراد آمنة بعد تحديث الحزمة أعد الأمر نفسه؛ العملية
+          idempotent ولا تكرر منتجات أو صورًا.
+        - خيار --overwrite يزامن الوصف والمواصفات فقط للمنتجات الموجودة،
+          ويحمي دائمًا: السعر ونوعه، رصيد المخزون، الصورة الرئيسية،
+          حالة النشر، وتفعيل التصنيف.
+        - في بيئة الإنتاج يلزم تمرير --confirm-production صراحة.
+        - بعد الاستيراد راجع الأسعار ووحدات البيع والمخزون من لوحة الإدارة
+          قبل تفعيل البيع؛ المنتجات بسعر استفسار لا تُشترى مباشرة.
+        TXT;
     }
 }

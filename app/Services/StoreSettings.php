@@ -63,7 +63,8 @@ class StoreSettings
             'guest_token_expiry_days' => 30,
             'cart_max_quantity' => 999,
             'fake_payment_enabled' => false, // development/testing only
-            'demo_commerce_enabled' => false, // local owner demo only, never production
+            'demo_commerce_enabled' => false, // local owner presentation only, never production
+            'presentation_snapshot' => null, // JSON of merchant settings restored when presentation stops
             'cod_enabled' => false,
             'bank_transfer_enabled' => false,
             'bank_transfer_instructions' => null,
