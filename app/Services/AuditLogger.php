@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Auth;
 class AuditLogger
 {
     /** @var list<string> */
-    private const SENSITIVE_KEYS = ['password', 'password_confirmation', 'remember_token', 'token', 'secret'];
+    private const SENSITIVE_KEYS = ['password', 'password_confirmation', 'remember_token', 'token', 'secret', 'api_key', 'guest_token_hash', 'idempotency_key_hash', 'idempotency_scope_hash', 'content_fingerprint'];
 
     /**
      * @param  array<string, mixed>|null  $oldValues

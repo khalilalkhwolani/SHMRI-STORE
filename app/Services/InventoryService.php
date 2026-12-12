@@ -112,17 +112,39 @@ class InventoryService
         $this->recordOrderMovement($lockedProduct, $order, 'issue', -$quantity, -$quantity, $userId, 'صرف مخزون عند خروج البضاعة');
     }
 
-    /** Returned goods received back into on-hand stock. */
+    /** Sound returned goods received back into sellable on-hand stock. */
     public function returnForOrder(Product $lockedProduct, int $quantity, Order $order, ?int $userId = null): void
     {
         if ($quantity < 1) {
             throw ValidationException::withMessages(['stock' => 'كمية إرجاع غير صالحة.']);
         }
         $lockedProduct->update(['stock_quantity' => $lockedProduct->stock_quantity + $quantity]);
-        $this->recordOrderMovement($lockedProduct, $order, 'return', $quantity, 0, $userId, 'استلام مرتجع وإعادته للمخزون');
+        $this->recordOrderMovement($lockedProduct, $order, 'return', $quantity, 0, $userId, 'استلام مرتجع سليم وإعادته للمخزون القابل للبيع');
     }
 
-    private function recordOrderMovement(Product $product, Order $order, string $type, int $onHandDelta, int $reservedDelta, ?int $userId, string $note): void
+    /**
+     * Damaged returned goods: documented with quantity and condition, but
+     * with ZERO on-hand/reserved effect — they never re-enter sellable
+     * stock automatically. Disposal/repair is a separate manual decision.
+     */
+    public function recordDamagedReturn(Product $lockedProduct, int $quantity, Order $order, ?int $userId = null): void
+    {
+        if ($quantity < 1) {
+            throw ValidationException::withMessages(['stock' => 'كمية مرتجع تالف غير صالحة.']);
+        }
+        $this->recordOrderMovement(
+            $lockedProduct,
+            $order,
+            'return_damaged',
+            0,
+            0,
+            $userId,
+            'استلام مرتجع تالف ('.$quantity.' '.$lockedProduct->unit_label.') — لا يعود للمخزون القابل للبيع',
+            damagedQuantity: $quantity,
+        );
+    }
+
+    private function recordOrderMovement(Product $product, Order $order, string $type, int $onHandDelta, int $reservedDelta, ?int $userId, string $note, int $damagedQuantity = 0): void
     {
         StockMovement::query()->create([
             'product_id' => $product->id,
@@ -131,6 +153,7 @@ class InventoryService
             'type' => $type,
             'quantity_delta' => $onHandDelta,
             'reserved_delta' => $reservedDelta,
+            'damaged_quantity' => $damagedQuantity,
             'reference' => $order->public_reference,
             'note' => $note,
         ]);

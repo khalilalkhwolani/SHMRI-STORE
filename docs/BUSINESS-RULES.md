@@ -78,3 +78,32 @@
 - Commercial values (delivery fees/zones, minimum order, reservation expiry,
   tax display) are configurable settings with safe defaults; demo data is
   clearly labelled and isolated from production.
+
+## Final hardening rules (2026-12-12, Implemented/Tested)
+- Stock is dispatched (issued) only for a confirmed order; prepaid payment
+  methods must be fully paid first (partial payment is not enough). Cash on
+  delivery is exempt from the paid precondition by definition of the method.
+  Both preconditions are configurable (`store.dispatch.*`) with safe defaults.
+- Damaged returns never return to sellable stock automatically: the sound
+  quantity returns, the damaged quantity is documented in `stock_movements`
+  (`return_damaged`, `damaged_quantity`, zero sellable effect).
+- Prices and the approved total are revalidated inside the order-creation
+  transaction after product rows are locked; any change rejects the order
+  before reservation.
+- The idempotency fingerprint covers every commercially material field
+  (items, visible prices, customer, fulfilment, zone, payment method);
+  retrying with the same key after the cart was cleared returns the original
+  order, and different content under the same key is rejected.
+- Payment initiation is deduplicated within a configurable window, and
+  callbacks reconcile against the remaining balance: partial, exact,
+  overpaid (flagged for review) and duplicate (already settled, flagged for
+  refund) are distinct recorded outcomes.
+- Payment providers register in one place (`store.payment_providers` +
+  `PaymentProviderRegistry`); development-only providers are hard-blocked in
+  production at selection. No real provider is registered or active.
+- Revoking or re-issuing a guest tracking token immediately invalidates
+  existing guest session access, not only the token itself.
+- Re-importing the initial catalog never overwrites owner edits: import is
+  create-only for existing SKUs, including product images.
+- Product price, price-type, publish/unpublish, SKU and main-image changes
+  are audit-logged with actor and before/after values.

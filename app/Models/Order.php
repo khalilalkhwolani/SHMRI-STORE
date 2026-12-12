@@ -26,9 +26,12 @@ class Order extends Model
 
     /** @var array<string, list<string>> */
     public const PAYMENT_TRANSITIONS = [
-        'unpaid' => ['pending', 'paid', 'failed', 'paid_late_review'],
-        'pending' => ['paid', 'failed', 'unpaid', 'paid_late_review'],
-        'failed' => ['pending', 'paid', 'paid_late_review'],
+        'unpaid' => ['pending', 'paid', 'partially_paid', 'failed', 'paid_late_review'],
+        'pending' => ['paid', 'partially_paid', 'failed', 'unpaid', 'paid_late_review'],
+        'failed' => ['pending', 'paid', 'partially_paid', 'paid_late_review'],
+        // Part of the total received; remainder still due. Never treated
+        // as paid for dispatch of prepaid methods.
+        'partially_paid' => ['paid', 'refund_pending', 'partially_refunded', 'refunded'],
         'paid' => ['refund_pending', 'refunded', 'partially_refunded'],
         'refund_pending' => ['refunded', 'partially_refunded', 'paid'],
         'partially_refunded' => ['refund_pending', 'refunded'],
@@ -70,6 +73,7 @@ class Order extends Model
         'unpaid' => 'غير مدفوع',
         'pending' => 'بانتظار الدفع',
         'paid' => 'مدفوع',
+        'partially_paid' => 'مدفوع جزئيًا — باقٍ مستحق',
         'failed' => 'فشل الدفع',
         'refund_pending' => 'بانتظار الاسترداد',
         'refunded' => 'مسترد',

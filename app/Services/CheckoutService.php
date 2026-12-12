@@ -73,7 +73,12 @@ class CheckoutService
             ->where('idempotency_key_hash', $keyHash)
             ->first();
         if ($existing !== null) {
-            return $this->duplicateResult($existing, $fingerprint);
+            // Retry after a successful checkout cleared the cart: the cart
+            // can no longer prove content, so verify the submitted data
+            // against the stored order instead of rejecting the replay.
+            return $this->cart->raw($session) === []
+                ? $this->duplicateResultAfterCartClear($existing, $data)
+                : $this->duplicateResult($existing, $fingerprint);
         }
 
         $detailed = $this->cart->detailed($session);
@@ -101,8 +106,22 @@ class CheckoutService
             throw ValidationException::withMessages(['cart' => 'الحد الأدنى للطلب '.$minimum.' ر.س.']);
         }
 
+        // Prices/total the customer just approved (server-computed). They
+        // are re-verified INSIDE the transaction after product rows are
+        // locked, so a price change between this check and the lock can
+        // never silently change what the customer agreed to pay.
+        $approvedPriceMinor = [];
+        foreach ($detailed['lines'] as $line) {
+            $approvedPriceMinor[(int) $line['product_id']] = Money::toMinor($line['unit_price']);
+        }
+        $approvedSubtotalMinor = Money::toMinor($detailed['subtotal']);
+        $approvedShippingMinor = $this->shippingFeeMinor($data['fulfillment_method'], $data['shipping_zone'] ?? null);
+        [$approvedTaxMinor, , $approvedIncludeTax] = $this->taxMinor($approvedSubtotalMinor);
+        $approvedTotalMinor = $approvedSubtotalMinor + $approvedShippingMinor
+            + ($approvedIncludeTax ? 0 : $approvedTaxMinor);
+
         try {
-            $order = DB::transaction(function () use ($session, $data, $scopeHash, $keyHash, $fingerprint): Order {
+            $order = DB::transaction(function () use ($session, $data, $scopeHash, $keyHash, $fingerprint, $approvedPriceMinor, $approvedTotalMinor): Order {
                 $items = $this->cart->raw($session);
                 $productIds = collect(array_keys($items))->sort()->values();
                 // Lock product rows in ascending id order; verify every line
@@ -121,12 +140,25 @@ class CheckoutService
                             'stock' => 'الكمية المتاحة من «'.$product->name.'» لا تكفي؛ لم يُنشأ الطلب ولم يُحجز أي بند.',
                         ]);
                     }
+                    // Re-validate the approved unit price on the LOCKED row.
+                    if (($approvedPriceMinor[(int) $productId] ?? null) !== Money::toMinor((string) $product->price)) {
+                        throw ValidationException::withMessages([
+                            'price_change' => 'تغيّر سعر «'.$product->name.'» أثناء تأكيد الطلب. راجع الأسعار المحدثة ووافق عليها صراحة قبل التأكيد؛ لم يُنشأ الطلب.',
+                        ]);
+                    }
                     $subtotalMinor += Money::toMinor((string) $product->price) * (int) $item['quantity'];
                 }
 
                 $shippingMinor = $this->shippingFeeMinor($data['fulfillment_method'], $data['shipping_zone'] ?? null);
                 [$taxMinor, $rate, $includeTax] = $this->taxMinor($subtotalMinor);
                 $totalMinor = $subtotalMinor + $shippingMinor + ($includeTax ? 0 : $taxMinor);
+                // Re-validate the approved total (prices + shipping + tax)
+                // inside the transaction, not only before it.
+                if ($totalMinor !== $approvedTotalMinor) {
+                    throw ValidationException::withMessages([
+                        'price_change' => 'تغيّر إجمالي الطلب أثناء التأكيد. راجع المبلغ المحدث ووافق عليه صراحة قبل التأكيد؛ لم يُنشأ الطلب.',
+                    ]);
+                }
 
                 $order = Order::query()->create([
                     'public_reference' => $this->newPublicReference(),
@@ -217,6 +249,42 @@ class CheckoutService
     }
 
     /**
+     * Replay with an emptied cart (the normal retry after success): the
+     * submitted guest/fulfillment/payment data must match the stored order
+     * exactly, otherwise the key is being reused for different content.
+     * Scope is still the session hash, so no other session's order leaks.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{order: Order, guest_token: ?string, duplicate: bool}
+     */
+    private function duplicateResultAfterCartClear(Order $existing, array $data): array
+    {
+        $normalize = fn (mixed $value): string => trim((string) ($value ?? ''));
+        $matches = $normalize($data['guest_name'] ?? null) === $normalize($existing->guest_name)
+            && GuestOrderAccess::normalizePhone((string) ($data['guest_phone'] ?? '')) === (string) $existing->guest_phone
+            && mb_strtolower($normalize($data['guest_email'] ?? null)) === mb_strtolower($normalize($existing->guest_email))
+            && $normalize($data['guest_city'] ?? null) === $normalize($existing->guest_city)
+            && $normalize($data['guest_address'] ?? null) === $normalize($existing->guest_address)
+            && $normalize($data['guest_notes'] ?? null) === $normalize($existing->guest_notes)
+            && $normalize($data['fulfillment_method'] ?? null) === (string) $existing->fulfillment_method
+            && $normalize($data['shipping_zone'] ?? null) === $normalize($existing->shipping_zone)
+            && $normalize($data['payment_method'] ?? null) === $normalize($existing->payment_method);
+        if (! $matches) {
+            throw ValidationException::withMessages([
+                'idempotency' => 'مفتاح عدم التكرار مستخدم لطلب مختلف المحتوى؛ حدّث الصفحة وحاول مجددًا.',
+            ]);
+        }
+
+        return ['order' => $existing->load('items'), 'guest_token' => null, 'duplicate' => true];
+    }
+
+    /**
+     * Content fingerprint over every commercially material input: lines
+     * (product, quantity, price the customer saw), guest identity/contact/
+     * address/notes, fulfillment method + shipping zone (which determine
+     * the shipping fee), and payment method. Shipping fee, tax and total
+     * are server-derived from these inputs and snapshotted on the order.
+     *
      * @param  array<string, mixed>  $data
      */
     private function fingerprint(Session $session, array $data): string
@@ -225,12 +293,18 @@ class CheckoutService
         ksort($items);
         $lines = [];
         foreach ($items as $productId => $item) {
-            $lines[] = $productId.':'.(int) $item['quantity'];
+            $lines[] = $productId.':'.(int) $item['quantity'].':'.Money::toMinor($item['price_at_add'] ?? null);
         }
+        $normalize = fn (mixed $value): string => trim((string) ($value ?? ''));
 
         return hash('sha256', implode('|', [
             implode(',', $lines),
+            $normalize($data['guest_name'] ?? null),
             GuestOrderAccess::normalizePhone((string) ($data['guest_phone'] ?? '')),
+            mb_strtolower($normalize($data['guest_email'] ?? null)),
+            $normalize($data['guest_city'] ?? null),
+            $normalize($data['guest_address'] ?? null),
+            $normalize($data['guest_notes'] ?? null),
             (string) ($data['fulfillment_method'] ?? ''),
             (string) ($data['shipping_zone'] ?? ''),
             (string) ($data['payment_method'] ?? ''),

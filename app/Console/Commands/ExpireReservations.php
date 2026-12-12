@@ -18,7 +18,7 @@ class ExpireReservations extends Command
         Order::query()
             ->where('reservation_status', 'active')
             ->where('status', 'pending')
-            ->where('payment_status', '!=', 'paid')
+            ->whereNotIn('payment_status', ['paid', 'partially_paid'])
             ->whereNotNull('reservation_expires_at')
             ->where('reservation_expires_at', '<=', now())
             ->orderBy('id')

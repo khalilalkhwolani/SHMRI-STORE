@@ -13,6 +13,6 @@ interface PaymentProvider
 {
     public function key(): string;
 
-    /** Create a pending attempt for the order total. */
-    public function initiate(Order $order): PaymentAttempt;
+    /** Create a pending attempt; null amount means the order total. */
+    public function initiate(Order $order, ?string $amount = null): PaymentAttempt;
 }

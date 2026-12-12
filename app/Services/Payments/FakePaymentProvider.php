@@ -21,7 +21,7 @@ class FakePaymentProvider implements PaymentProvider
         return 'fake';
     }
 
-    public function initiate(Order $order): PaymentAttempt
+    public function initiate(Order $order, ?string $amount = null): PaymentAttempt
     {
         $this->assertAllowed();
 
@@ -30,7 +30,7 @@ class FakePaymentProvider implements PaymentProvider
             'provider' => 'fake',
             'method' => 'fake',
             'status' => 'pending',
-            'amount' => $order->total,
+            'amount' => $amount ?? $order->total,
             'currency' => $order->currency,
             'provider_reference' => 'FAKE-'.strtoupper(Str::random(16)),
             'payload_summary' => ['mode' => 'development_fake'],

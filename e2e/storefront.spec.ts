@@ -49,12 +49,13 @@ test('guest order tracking page loads without an account', async ({ page }) => {
     await expect(page.getByLabel(/رمز التتبع/)).toBeVisible();
 });
 
-// Full purchase flow runs only against a development environment where
-// sales + fake payment are enabled with labelled demo data:
-//   E2E_SALES=1 E2E_PRODUCT_SLUG=<demo-fixed-price-slug> npm run test:e2e
+// Full purchase flow runs only against an isolated test environment where
+// sales + fake payment are enabled with labelled e2e data (CI seeds it in a
+// throwaway database; the default operating mode stays inquiry):
+//   E2E_SALES=1 E2E_PRODUCT_SLUG=<e2e-fixed-price-slug> npm run test:e2e
 test('guest can buy with fake payment and track the order (dev sales only)', async ({ page }) => {
-    test.skip(!process.env.E2E_SALES, 'requires dev sales mode + demo data');
-    const slug = process.env.E2E_PRODUCT_SLUG || 'demo-fixed-price';
+    test.skip(!process.env.E2E_SALES, 'requires dev sales mode + isolated e2e data');
+    const slug = process.env.E2E_PRODUCT_SLUG || 'e2e-fixed-price';
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/products/${slug}`);
@@ -65,12 +66,28 @@ test('guest can buy with fake payment and track the order (dev sales only)', asy
 
     await page.getByLabel(/الاسم الكامل/).fill('عميل تجريبي');
     await page.getByLabel(/رقم الجوال/).fill('0501234567');
+    await page.getByLabel(/استلام من المتجر/).check();
+    await page.getByLabel(/دفع تجريبي/).check();
     await page.getByLabel(/أوافق على سياسات/).check();
     await page.getByRole('button', { name: 'تأكيد الطلب' }).click();
 
-    // Fake payment page (development only), then order confirmation.
+    // Fake payment page (development/testing only). Capture the one-time
+    // tracking token and the order reference before paying.
     await expect(page.getByRole('heading', { name: /دفع تجريبي/ })).toBeVisible();
+    const token = (await page.locator('.commerce-token code').innerText()).trim();
+    expect(token.length).toBeGreaterThanOrEqual(32);
+    const orderReference = (await page.locator('bdi[dir="ltr"]').first().innerText()).trim();
+    expect(orderReference).not.toBe('');
+
     await page.getByRole('button', { name: 'محاكاة دفع ناجح' }).click();
     await expect(page.getByText(/رمز تتبع طلبك/)).toBeVisible();
-    await expect(page.getByText('مدفوع')).toBeVisible();
+    await expect(page.getByText('مدفوع', { exact: true })).toBeVisible();
+
+    // Guest tracking in a fresh navigation: reference + token, no account.
+    await page.goto('/orders/track');
+    await page.getByLabel(/مرجع الطلب/).fill(orderReference);
+    await page.getByLabel(/رمز التتبع/).fill(token);
+    await page.getByRole('button', { name: 'عرض الطلب' }).click();
+    await expect(page.getByRole('heading', { name: new RegExp(orderReference) })).toBeVisible();
+    await expect(page.getByText('مدفوع', { exact: true })).toBeVisible();
 });

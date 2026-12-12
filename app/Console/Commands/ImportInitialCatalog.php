@@ -15,9 +15,10 @@ use Illuminate\Support\Facades\Storage;
  * Safety contract:
  * - Creates DRAFT products only (inquiry price, unknown stock = 0, temporary
  *   DRAFT-IMG-* SKU). Nothing is published and no price/spec is invented.
- * - Idempotent by the temporary SKU key: re-running updates the same drafts
- *   and never duplicates products or categories. A draft the owner already
- *   published/renamed (SKU changed) is left untouched.
+ * - Idempotent by the temporary SKU key and CREATE-ONLY: re-running never
+ *   duplicates products or categories and never overwrites an existing
+ *   product, its images, or the stored image files — owner edits to a
+ *   still-draft product (name, price, image, gallery) survive re-import.
  * - Photo files are read from a local folder (never stored in the repo),
  *   optimized for web/mobile (max 1200px, JPEG q82, EXIF stripped, no
  *   upscaling, aspect preserved) into the public disk via Laravel
@@ -58,10 +59,9 @@ class ImportInitialCatalog extends Command
         }
 
         $created = 0;
-        $updated = 0;
         $skipped = 0;
 
-        DB::transaction(function () use ($manifest, $path, &$created, &$updated, &$skipped): void {
+        DB::transaction(function () use ($manifest, $path, &$created, &$skipped): void {
             $categories = [];
             foreach ($manifest['categories'] ?? [] as $categoryData) {
                 $categories[$categoryData['slug']] = Category::query()->firstOrCreate(
@@ -78,6 +78,15 @@ class ImportInitialCatalog extends Command
             }
 
             foreach ($manifest['products'] as $item) {
+                // Create-only: an existing product (draft or not, trashed or
+                // not) is the owner's record now; skip before touching any
+                // product field or image file.
+                if (Product::withTrashed()->where('sku', $item['key'])->exists()) {
+                    $skipped++;
+
+                    continue;
+                }
+
                 $source = rtrim($path, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$item['file'];
                 if (! is_file($source)) {
                     $this->warn('صورة مفقودة، تم التخطي: '.$item['file']);
@@ -94,7 +103,6 @@ class ImportInitialCatalog extends Command
                     continue;
                 }
 
-                $existing = Product::withTrashed()->where('sku', $item['key'])->first();
                 $attributes = [
                     'category_id' => $categories[$item['category']]->id ?? null,
                     'name' => $item['name'],
@@ -110,26 +118,18 @@ class ImportInitialCatalog extends Command
                     'published_at' => null,
                 ];
 
-                if ($existing === null) {
-                    Product::query()->create([...$attributes, 'sku' => $item['key'], 'stock_quantity' => 0]);
-                    $created++;
-                } elseif ($existing->status === 'draft' && ! $existing->trashed()) {
-                    // Refresh only still-draft imports; never touch stock.
-                    $existing->update($attributes);
-                    $updated++;
-                } else {
-                    $skipped++;
-                }
+                Product::query()->create([...$attributes, 'sku' => $item['key'], 'stock_quantity' => 0]);
+                $created++;
             }
         });
 
         app(AuditLogger::class)->log('catalog.initial_import', null, null, [
             'created' => $created,
-            'updated' => $updated,
+            'updated' => 0,
             'skipped' => $skipped,
         ]);
 
-        $this->info("اكتمل الاستيراد: {$created} مسودة جديدة، {$updated} محدّثة، {$skipped} متخطاة. كلها مسودات غير منشورة.");
+        $this->info("اكتمل الاستيراد: {$created} مسودة جديدة، {$skipped} متخطاة. كلها مسودات غير منشورة.");
 
         return self::SUCCESS;
     }

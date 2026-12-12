@@ -25,6 +25,7 @@ use App\Policies\StorePagePolicy;
 use App\Policies\StoreSettingPolicy;
 use App\Policies\UserPolicy;
 use App\Services\AuditLogger;
+use App\Services\Payments\PaymentProviderRegistry;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -34,7 +35,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        // Register concrete services here when the application needs them.
+        $this->app->singleton(PaymentProviderRegistry::class);
     }
 
     public function boot(): void

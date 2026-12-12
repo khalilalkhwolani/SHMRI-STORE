@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Storefront;
 use App\Http\Requests\CheckoutRequest;
 use App\Services\CartService;
 use App\Services\CheckoutService;
+use App\Services\GuestOrderAccess;
 use App\Services\Payments\PaymentService;
 use App\Services\StoreSettings;
 use Illuminate\Http\RedirectResponse;
@@ -62,7 +63,7 @@ class CheckoutController
         $order = $result['order'];
 
         // Session grant for the confirmation/order page (token shown once).
-        $request->session()->put('guest_order_access.'.$order->public_reference, now()->addHours(2)->timestamp);
+        app(GuestOrderAccess::class)->grantSession($request->session(), $order);
 
         if ($order->payment_method === 'fake' && $order->payment_status !== 'paid') {
             $attempt = $this->payments->initiate($order);

@@ -53,7 +53,7 @@ class GuestOrderController
         }
 
         RateLimiter::clear($limiterKey);
-        $request->session()->put('guest_order_access.'.$order->public_reference, now()->addHours(2)->timestamp);
+        $this->access->grantSession($request->session(), $order);
 
         return redirect()->route('orders.show', $order->public_reference);
     }
@@ -108,10 +108,18 @@ class GuestOrderController
 
     private function authorizedOrder(Request $request, string $reference): Order
     {
-        $grant = $request->session()->get('guest_order_access.'.$reference);
-        abort_unless(is_int($grant) && $grant > now()->timestamp, 403);
+        $order = Order::query()->where('public_reference', $reference)->with('items')->first();
+        abort_if($order === null, 403);
 
-        return Order::query()->where('public_reference', $reference)->with('items')->firstOrFail();
+        // The grant is revalidated against the current token on every
+        // request, so revoking/reissuing the token kills old sessions.
+        $grant = $request->session()->get('guest_order_access.'.$reference);
+        if (! $this->access->sessionGrantValid($grant, $order)) {
+            $request->session()->forget('guest_order_access.'.$reference);
+            abort(403);
+        }
+
+        return $order;
     }
 
     /**

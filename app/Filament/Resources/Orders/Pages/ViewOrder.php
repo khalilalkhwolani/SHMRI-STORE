@@ -9,6 +9,7 @@ use App\Services\GuestOrderAccess;
 use App\Services\OrderService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Illuminate\Validation\ValidationException;
@@ -68,7 +69,7 @@ class ViewOrder extends ViewRecord
                 ->action(fn (Order $record) => $this->run(fn () => app(OrderService::class)->completePickup($record, auth()->user()))),
 
             Action::make('markPaid')->label('تأكيد دفع يدوي')
-                ->visible(fn (Order $record) => in_array($record->payment_status, ['unpaid', 'pending', 'failed'], true)
+                ->visible(fn (Order $record) => in_array($record->payment_status, ['unpaid', 'pending', 'failed', 'partially_paid'], true)
                     && ! in_array($record->status, ['cancelled', 'expired'], true))
                 ->authorize($manage)->requiresConfirmation()
                 ->modalDescription('للدفع عند الاستلام أو التحويل البنكي بعد التحقق الفعلي من الاستلام.')
@@ -99,10 +100,24 @@ class ViewOrder extends ViewRecord
                     fn () => app(OrderService::class)->decideReturn($record, false, auth()->user(), $data['reason'])
                 )),
 
-            Action::make('receiveReturn')->label('استلام المرتجع وإعادته للمخزون')->color('success')
+            Action::make('receiveReturn')->label('استلام المرتجع')->color('success')
                 ->visible(fn (Order $record) => $record->return_status === 'approved')
-                ->authorize($manage)->requiresConfirmation()
-                ->action(fn (Order $record) => $this->run(fn () => app(OrderService::class)->receiveReturn($record, auth()->user()))),
+                ->authorize($manage)
+                ->modalDescription('السليم فقط يعود للمخزون القابل للبيع؛ التالف يُوثَّق ولا يعود تلقائيًا. اترك التالف صفرًا إن كان الكل سليمًا.')
+                ->schema(fn (Order $record): array => $record->items->map(
+                    fn ($item) => TextInput::make('damaged_'.$item->product_id)
+                        ->label('تالف: '.$item->name.' (من '.$item->quantity.')')
+                        ->numeric()->integer()->minValue(0)->maxValue((int) $item->quantity)->default(0)
+                )->all())
+                ->action(fn (Order $record, array $data) => $this->run(fn () => app(OrderService::class)->receiveReturn(
+                    $record,
+                    auth()->user(),
+                    collect($data)
+                        ->filter(fn ($value, $key) => str_starts_with((string) $key, 'damaged_'))
+                        ->mapWithKeys(fn ($value, $key) => [(int) str_replace('damaged_', '', (string) $key) => (int) $value])
+                        ->filter(fn (int $value) => $value > 0)
+                        ->all(),
+                ))),
 
             Action::make('reissueGuestToken')->label('إعادة إصدار رمز تتبع الضيف')
                 ->authorize($manage)->requiresConfirmation()

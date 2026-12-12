@@ -154,3 +154,21 @@ scheduled in the foundation-gaps phase). Full record:
   once the owner adds the prepared `ci.yml` via the GitHub web UI.
 - Product photo binaries remain outside the repository (owner uploads via
   panel or runs the import command on the server).
+
+## Final Hardening & Verification (2026-12-12, Implemented/Tested; Activated = nothing)
+- All 13 independent-review notes were verified against the code first;
+  every confirmed gap was fixed with a regression test (dispatch guard,
+  damaged returns, guest-session invalidation, in-transaction price/total
+  revalidation, full idempotency fingerprint + retry after cart clear,
+  payment dedupe + partial/overpaid/duplicate reconciliation, provider
+  registry, import create-only protection, price/publish audit, image
+  orphan/shared-path handling, CI full-purchase e2e seed, database upgrade
+  from the pre-commerce schema with representative data and no loss).
+- Pest **76 passed / 750 assertions, 0 failed**; frontend build green
+  (610 modules); Pint PASS (147 files); HTTP home/products/admin-login/
+  sitemap = 200 and checkout = 404 in inquiry mode.
+- Playwright browser download still fails in the local sandbox (network),
+  so no local visual review is claimed; the full-purchase e2e spec is
+  enabled in CI once the owner adds the prepared `ci.yml` via the GitHub
+  web UI (workflow push is permission-blocked for the app).
+- No merge to `main`, no publishing, no real sales activation.

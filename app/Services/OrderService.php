@@ -44,8 +44,8 @@ class OrderService
             $locked->status = 'cancelled';
             $locked->cancelled_at = now();
             $locked->cancellation_reason = $reason;
-            if ($locked->payment_status === 'paid') {
-                $this->setPaymentStatus($locked, 'refund_pending', $actor, 'إلغاء طلب مدفوع');
+            if (in_array($locked->payment_status, ['paid', 'partially_paid'], true)) {
+                $this->setPaymentStatus($locked, 'refund_pending', $actor, 'إلغاء طلب مدفوع كليًا/جزئيًا');
             }
             $locked->save();
             $this->record($locked, 'status', $from, 'cancelled', $actor, $reason);
@@ -62,7 +62,7 @@ class OrderService
             $locked = $this->lockOrder($order);
             if ($locked->reservation_status !== 'active'
                 || $locked->status !== 'pending'
-                || $locked->payment_status === 'paid'
+                || in_array($locked->payment_status, ['paid', 'partially_paid'], true)
                 || $locked->reservation_expires_at === null
                 || $locked->reservation_expires_at->isFuture()) {
                 return false;
@@ -97,6 +97,7 @@ class OrderService
         return DB::transaction(function () use ($order, $actor, $target): Order {
             $locked = $this->lockOrder($order);
             $this->assertTransition('fulfillment_status', $locked->fulfillment_status, $target, Order::FULFILLMENT_TRANSITIONS);
+            $this->assertDispatchAllowed($locked);
             if ($locked->reservation_status !== 'active' || $locked->issued_at !== null) {
                 throw ValidationException::withMessages(['stock' => 'لا يوجد حجز نشط لصرفه لهذا الطلب.']);
             }
@@ -183,27 +184,55 @@ class OrderService
         return $this->transition($order, 'return_status', $target, $actor, null, $reason);
     }
 
-    /** Returned goods received: restock once, mark refund pending if paid. */
-    public function receiveReturn(Order $order, ?User $actor = null): Order
+    /**
+     * Returned goods received: sound units restock once; damaged units are
+     * documented (return_damaged movement) and never restocked. Refund
+     * pending if any payment was received.
+     *
+     * @param  array<int, int>  $damagedQuantities  product_id => damaged units
+     *                                              (default: everything sound)
+     */
+    public function receiveReturn(Order $order, ?User $actor = null, array $damagedQuantities = []): Order
     {
-        return DB::transaction(function () use ($order, $actor): Order {
+        return DB::transaction(function () use ($order, $actor, $damagedQuantities): Order {
             $locked = $this->lockOrder($order);
             $this->assertTransition('return_status', $locked->return_status, 'received', Order::RETURN_TRANSITIONS);
-            foreach ($this->lockedProductsFor($locked) as $productId => $product) {
+            $products = $this->lockedProductsFor($locked);
+            foreach ($damagedQuantities as $productId => $damaged) {
+                if (! isset($products[(int) $productId]) || ! is_int($damaged)
+                    || $damaged < 0 || $damaged > $this->itemQuantity($locked, (int) $productId)) {
+                    throw ValidationException::withMessages([
+                        'return' => 'كمية التالف لمنتج ما تتجاوز كمية الطلب أو المنتج غير موجود في الطلب.',
+                    ]);
+                }
+            }
+            $damagedTotal = 0;
+            foreach ($products as $productId => $product) {
                 $quantity = $this->itemQuantity($locked, $productId);
-                if ($quantity > 0) {
-                    $this->inventory->returnForOrder($product, $quantity, $locked, $actor?->id);
+                $damaged = (int) ($damagedQuantities[$productId] ?? 0);
+                $damagedTotal += $damaged;
+                if ($quantity - $damaged > 0) {
+                    $this->inventory->returnForOrder($product, $quantity - $damaged, $locked, $actor?->id);
+                }
+                if ($damaged > 0) {
+                    $this->inventory->recordDamagedReturn($product, $damaged, $locked, $actor?->id);
                 }
             }
             $from = $locked->return_status;
             $locked->return_status = 'received';
             $locked->fulfillment_status = 'returned';
-            if ($locked->payment_status === 'paid') {
-                $this->setPaymentStatus($locked, 'refund_pending', $actor, 'استلام مرتجع مدفوع');
+            if (in_array($locked->payment_status, ['paid', 'partially_paid'], true)) {
+                $this->setPaymentStatus($locked, 'refund_pending', $actor, 'استلام مرتجع مدفوع كليًا/جزئيًا');
             }
             $locked->save();
-            $this->record($locked, 'return_status', $from, 'received', $actor, 'استلام المرتجع وإعادته للمخزون');
-            $this->audit->log('order.return_received', $locked, ['return_status' => $from], ['return_status' => 'received'], $actor);
+            $note = $damagedTotal > 0
+                ? 'استلام المرتجع: السليم عاد للمخزون، والتالف ('.$damagedTotal.') موثق ولا يعود للقابل للبيع'
+                : 'استلام المرتجع وإعادته للمخزون';
+            $this->record($locked, 'return_status', $from, 'received', $actor, $note);
+            $this->audit->log('order.return_received', $locked, ['return_status' => $from], [
+                'return_status' => 'received',
+                'damaged_quantities' => $damagedQuantities,
+            ], $actor);
 
             return $locked;
         });
@@ -285,6 +314,31 @@ class OrderService
 
             return $locked;
         });
+    }
+
+    /**
+     * Goods may leave (stock issued) only for a confirmed order whose
+     * payment method's condition is met: prepaid methods (bank transfer,
+     * provider/fake, unknown) require full payment; methods configured in
+     * store.dispatch.require_paid_except_methods (default: cash on
+     * delivery, collected at receipt by definition) may dispatch unpaid.
+     * Partial payment never satisfies a prepaid method.
+     */
+    private function assertDispatchAllowed(Order $locked): void
+    {
+        if ((bool) config('store.dispatch.require_confirmed_order', true)
+            && $locked->status !== 'confirmed') {
+            throw ValidationException::withMessages([
+                'status' => 'لا يمكن صرف مخزون طلب غير مؤكد؛ أكّد الطلب أولًا.',
+            ]);
+        }
+        $exceptMethods = (array) config('store.dispatch.require_paid_except_methods', ['cash_on_delivery']);
+        if (! in_array($locked->payment_method, $exceptMethods, true)
+            && $locked->payment_status !== 'paid') {
+            throw ValidationException::withMessages([
+                'payment' => 'لا يمكن صرف مخزون طلب لم يُدفع كاملًا لطريقة دفع مسبقة؛ أكّد استلام الدفع أولًا.',
+            ]);
+        }
     }
 
     // ---- Internals ----

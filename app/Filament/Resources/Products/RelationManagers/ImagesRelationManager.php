@@ -17,6 +17,8 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Simple multi-image product gallery (product_images). The main image lives
@@ -24,6 +26,8 @@ use Filament\Tables\Table;
  */
 class ImagesRelationManager extends RelationManager
 {
+    private ?string $replacedImagePath = null;
+
     protected static string $relationship = 'images';
 
     protected static ?string $title = 'معرض الصور';
@@ -64,17 +68,23 @@ class ImagesRelationManager extends RelationManager
                             ->helperText('يمكن اختيار عدة صور من الهاتف أو الكمبيوتر دفعة واحدة.'),
                     ])
                     ->action(function (array $data): void {
-                        /** @var Product $product */
-                        $product = $this->getOwnerRecord();
-                        $nextOrder = (int) $product->images()->max('sort_order') + 1;
+                        /** @var Product $owner */
+                        $owner = $this->getOwnerRecord();
 
-                        foreach ((array) $data['images'] as $path) {
-                            $product->images()->create([
-                                'image_path' => $path,
-                                'alt_text' => $product->name,
-                                'sort_order' => $nextOrder++,
-                            ]);
-                        }
+                        // Lock the product row so concurrent uploads cannot
+                        // allocate the same sort_order range.
+                        DB::transaction(function () use ($owner, $data): void {
+                            $product = Product::query()->lockForUpdate()->findOrFail($owner->id);
+                            $nextOrder = (int) $product->images()->max('sort_order') + 1;
+
+                            foreach ((array) $data['images'] as $path) {
+                                $product->images()->create([
+                                    'image_path' => $path,
+                                    'alt_text' => $product->name,
+                                    'sort_order' => $nextOrder++,
+                                ]);
+                            }
+                        });
 
                         Notification::make()->success()->title('تم رفع الصور إلى المعرض')->send();
                     }),
@@ -85,28 +95,64 @@ class ImagesRelationManager extends RelationManager
                     ->icon('heroicon-o-star')
                     ->requiresConfirmation()
                     ->action(function (ProductImage $record): void {
-                        /** @var Product $product */
-                        $product = $this->getOwnerRecord();
-                        $previousMain = $product->image_path;
+                        /** @var Product $owner */
+                        $owner = $this->getOwnerRecord();
 
-                        $product->update(['image_path' => $record->image_path]);
+                        DB::transaction(function () use ($owner, $record): void {
+                            $product = Product::query()->lockForUpdate()->findOrFail($owner->id);
+                            $previousMain = $product->image_path;
 
-                        if ($previousMain && $previousMain !== $record->image_path) {
-                            // Keep the previous main image in the gallery.
-                            $record->update(['image_path' => $previousMain]);
-                        } else {
-                            // Avoid duplicating the main image in the gallery;
-                            // delete the row without deleting the file.
-                            ProductImage::withoutEvents(fn () => $record->delete());
-                        }
+                            $product->update(['image_path' => $record->image_path]);
+
+                            if ($previousMain && $previousMain !== $record->image_path) {
+                                // Keep the previous main image in the gallery.
+                                $record->update(['image_path' => $previousMain]);
+                            } else {
+                                // Avoid duplicating the main image in the gallery;
+                                // delete the row without deleting the file.
+                                ProductImage::withoutEvents(fn () => $record->delete());
+                            }
+                        });
 
                         Notification::make()->success()->title('تم تعيين الصورة الرئيسية')->send();
                     }),
-                EditAction::make()->label('استبدال / تعديل'),
-                DeleteAction::make()->label('حذف')->requiresConfirmation(),
+                EditAction::make()->label('استبدال / تعديل')
+                    ->before(function (ProductImage $record): void {
+                        $this->replacedImagePath = $record->image_path;
+                    })
+                    ->after(function (ProductImage $record): void {
+                        $old = $this->replacedImagePath;
+                        $this->replacedImagePath = null;
+                        if ($old && $old !== $record->image_path && ! $this->imagePathReferenced($old)) {
+                            Storage::disk('public')->delete($old);
+                        }
+                    }),
+                DeleteAction::make()->label('حذف')->requiresConfirmation()
+                    ->before(function (Action $action, ProductImage $record): void {
+                        // The model hook deletes the file; if the path is
+                        // shared (e.g. it is the product main image), delete
+                        // only the row and keep the file.
+                        if ($this->imagePathReferenced($record->image_path, $record->id)) {
+                            ProductImage::withoutEvents(fn () => $record->delete());
+                            $action->halt();
+                        }
+                    }),
             ])
             ->toolbarActions([
                 DeleteBulkAction::make()->label('حذف المحدد'),
             ]);
+    }
+
+    /** Is this file still referenced as a main image or by another gallery row? */
+    private function imagePathReferenced(?string $path, ?int $exceptImageId = null): bool
+    {
+        if (! $path) {
+            return false;
+        }
+
+        return Product::withTrashed()->where('image_path', $path)->exists()
+            || ProductImage::query()->where('image_path', $path)
+                ->when($exceptImageId !== null, fn ($query) => $query->whereKeyNot($exceptImageId))
+                ->exists();
     }
 }

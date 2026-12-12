@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ProductStatus;
+use App\Services\AuditLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -42,6 +43,47 @@ class Product extends Model
         static::saving(function (Product $product): void {
             if ($product->status === ProductStatus::Published->value && ! $product->published_at) {
                 $product->published_at = now();
+            }
+        });
+
+        // Audit sensitive catalog changes with before/after values and the
+        // acting user (AuditLogger resolves the actor; CLI runs record a
+        // null actor). Stock changes are audited by InventoryService and
+        // deletions by AppServiceProvider — not duplicated here.
+        static::updated(function (Product $product): void {
+            $changes = $product->getChanges();
+            $audit = app(AuditLogger::class);
+
+            $priceFields = array_intersect(['price', 'price_type', 'currency'], array_keys($changes));
+            if ($priceFields !== []) {
+                $old = $new = [];
+                foreach (['price', 'price_type', 'currency'] as $field) {
+                    $old[$field] = $product->getOriginal($field);
+                    $new[$field] = $product->getAttribute($field);
+                }
+                $audit->log('product.price_changed', $product, $old, $new);
+            }
+
+            if (array_key_exists('status', $changes)) {
+                $from = (string) $product->getOriginal('status');
+                $to = (string) $product->status;
+                $action = match (true) {
+                    $to === ProductStatus::Published->value => 'product.published',
+                    $from === ProductStatus::Published->value => 'product.unpublished',
+                    default => 'product.status_changed',
+                };
+                $audit->log($action, $product, ['status' => $from], ['status' => $to]);
+            }
+
+            if (array_key_exists('sku', $changes)) {
+                $audit->log('product.sku_changed', $product,
+                    ['sku' => $product->getOriginal('sku')], ['sku' => $product->sku]);
+            }
+
+            if (array_key_exists('image_path', $changes)) {
+                $audit->log('product.image_changed', $product,
+                    ['image_path' => $product->getOriginal('image_path')],
+                    ['image_path' => $product->image_path]);
             }
         });
     }
