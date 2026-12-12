@@ -25,6 +25,11 @@ const salesEnabled = computed(() => page.props.store?.salesEnabled === true);
 const canBuy = computed(() => salesEnabled.value && props.product.price_type === 'fixed'
     && props.product.price !== null
     && (props.product.available_quantity ?? props.product.stock_quantity) > 0);
+const showSku = computed(() => !/^(DRAFT-|DEMO-)/.test(props.product.sku));
+const availabilityLabel = computed(() => {
+    if ((props.product.available_quantity ?? props.product.stock_quantity) > 0) return 'متوفر حسب الرصيد المسجل';
+    return props.product.price_type === 'inquiry' ? 'التوفر والكمية يُؤكدان عند الاستفسار' : 'غير متوفر حاليًا';
+});
 const buyQuantity = ref(1);
 function addToCart() {
     router.post('/cart', { product_id: props.product.id, quantity: buyQuantity.value });
@@ -178,7 +183,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                             قيد المراجعة — ظاهر في معاينة المالك فقط
                         </span>
 
-                        <button type="button" class="sku-copy-btn" @click="copySku">
+                        <button v-if="showSku" type="button" class="sku-copy-btn" @click="copySku">
                             <span>SKU: <bdi dir="ltr">{{ product.sku }}</bdi></span>
                             <StoreIcon :name="copiedSku ? 'check' : 'copy'" :size="13" />
                             <small v-if="copiedSku">تم النسخ</small>
@@ -203,7 +208,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                             <span class="detail-meta-card__icon"><StoreIcon :name="product.stock_quantity > 0 ? 'check-circle' : 'info'" :size="18" /></span>
                             <div>
                                 <small>حالة التوفر</small>
-                                <b>{{ (product.available_quantity ?? product.stock_quantity) > 0 ? 'متوفر حسب الرصيد المسجل' : 'غير متوفر حاليًا' }}</b>
+                                <b>{{ availabilityLabel }}</b>
                             </div>
                         </div>
                     </div>

@@ -10,7 +10,9 @@ use Illuminate\Database\Seeder;
 use RuntimeException;
 
 /**
- * Clearly labelled demo data for development/testing only.
+ * Clearly labelled demo data, seeded ONLY on explicit request
+ * (php artisan db:seed --class=DemoDataSeeder) in local/testing.
+ * DatabaseSeeder never calls this seeder.
  * Hard-blocked in production; every record carries a «تجريبي» label and
  * demo SKUs so it can never be mistaken for merchant data.
  */
@@ -18,8 +20,8 @@ class DemoDataSeeder extends Seeder
 {
     public function run(): void
     {
-        if (app()->environment('production')) {
-            throw new RuntimeException('Demo data seeding is blocked in production.');
+        if (! app()->environment(['local', 'testing'])) {
+            throw new RuntimeException('Demo data seeding is explicit local/testing only and is blocked elsewhere.');
         }
 
         $category = Category::query()->updateOrCreate(

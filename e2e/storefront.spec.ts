@@ -23,12 +23,41 @@ test('unknown and draft product pages are not visible to visitors', async ({ pag
     expect(response?.status()).toBe(404);
 });
 
-test('admin login page loads and admin redirects guests', async ({ page }) => {
+test('admin login page loads, redirects guests, and authenticates with CI fixture', async ({ page }) => {
+    const assetFailures: string[] = [];
+    const runtimeErrors: string[] = [];
+    page.on('response', (response) => {
+        if (/\/(js|css|fonts)\/filament\//.test(response.url()) && response.status() >= 400) {
+            assetFailures.push(`${response.status()} ${response.url()}`);
+        }
+    });
+    page.on('pageerror', (error) => runtimeErrors.push(error.message));
+
     await page.goto('/admin/login');
-    await expect(page.getByText('تسجيل الدخول').first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'الدخول إلى حسابك' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: /البريد الإلكتروني/ })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: /كلمة المرور/ })).toBeVisible();
+    const submit = page.getByRole('button', { name: 'تسجيل الدخول', exact: true });
+    await expect(submit).toBeVisible();
+    await expect(submit).toBeEnabled();
 
     await page.goto('/admin');
     await expect(page).toHaveURL(/\/admin\/login/);
+
+    const email = process.env.E2E_ADMIN_EMAIL;
+    const password = process.env.E2E_ADMIN_PASSWORD;
+    if (process.env.CI || email || password) {
+        expect(email, 'isolated CI login email must be configured').toBeTruthy();
+        expect(password, 'isolated CI login password must be configured').toBeTruthy();
+        await page.getByRole('textbox', { name: /البريد الإلكتروني/ }).fill(email!);
+        await page.getByRole('textbox', { name: /كلمة المرور/ }).fill(password!);
+        await submit.click();
+        await expect(page).toHaveURL(/\/admin\/?$/);
+        await expect(page.getByText('إجمالي المنتجات', { exact: true })).toBeVisible();
+    }
+
+    expect(assetFailures, 'Filament assets must load successfully').toEqual([]);
+    expect(runtimeErrors, 'admin panel must not produce uncaught JavaScript errors').toEqual([]);
 });
 
 test('storefront is usable on a mobile viewport', async ({ page }) => {

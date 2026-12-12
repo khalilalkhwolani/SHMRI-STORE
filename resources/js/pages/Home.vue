@@ -30,15 +30,14 @@ defineProps<{
         <div class="hero-banner__wrap">
             <div class="hero-banner__copy-side">
                 <div class="hero-banner__copy-inner">
-                    <span class="hero-banner__kicker">مؤسسة سعود الشمري للبلاستيك</span>
                     <h1>كل ما تحتاجه للتغليف، <span>في مكان واحد.</span></h1>
                     <p>
-                        تشكيلة متنوعة من المنتجات البلاستيكية والورقية ومواد التعبئة والتغليف، بعرض منظم للمواصفات ووحدات البيع والاستفسار المباشر.
+                        تشكيلة متنوعة من المنتجات البلاستيكية والورقية ومستلزمات التعبئة والتغليف بوضوح في المواصفات ووحدات العرض.
                     </p>
                     <div class="hero-actions">
                         <Link href="/products" class="button button-hero-primary">
+                            <StoreIcon name="package" :size="17" />
                             <span>تصفح المنتجات</span>
-                            <StoreIcon name="arrow-left" :size="17" />
                         </Link>
                         <Link href="/contact" class="button button-light">
                             <StoreIcon name="message" :size="17" />
@@ -47,8 +46,9 @@ defineProps<{
                     </div>
                 </div>
                 <svg class="hero-banner__curve" viewBox="0 0 120 400" preserveAspectRatio="none" aria-hidden="true">
-                    <path d="M120 0 H48 C8 120 8 280 56 400 H120 Z" fill="#008B49" opacity="0.92" />
-                    <path d="M120 0 H68 C26 125 28 275 76 400 H120 Z" fill="#00522D" />
+                    <path d="M120 0 H74 C22 128 6 264 0 400 H120 Z" fill="#4ADE80" opacity="0.72" />
+                    <path d="M120 0 H88 C36 130 18 265 10 400 H120 Z" fill="#008B49" />
+                    <path d="M120 0 H102 C54 134 36 266 26 400 H120 Z" fill="#00522D" />
                 </svg>
             </div>
 

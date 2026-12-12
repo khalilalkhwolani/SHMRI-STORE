@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import StoreIcon from '../components/StoreIcon.vue';
 import type { SharedPageProps, StoreInfo } from '../types/store';
@@ -7,6 +7,8 @@ import type { SharedPageProps, StoreInfo } from '../types/store';
 const page = usePage<SharedPageProps>();
 const search = ref('');
 const mobileOpen = ref(false);
+const categoriesMenuOpen = ref(false);
+const categoriesDropdownRef = ref<HTMLElement | null>(null);
 const dismissedFlash = ref<string | null>(null);
 
 const flashSuccess = computed(() => {
@@ -57,6 +59,20 @@ function clearSearch() {
 function exitOwnerPreview() {
     router.post('/owner-preview/exit');
 }
+
+function handleDocumentClick(event: MouseEvent) {
+    if (!categoriesMenuOpen.value) return;
+    if (categoriesDropdownRef.value && !categoriesDropdownRef.value.contains(event.target as Node)) {
+        categoriesMenuOpen.value = false;
+    }
+}
+
+onMounted(() => document.addEventListener('click', handleDocumentClick));
+onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick));
+watch(() => page.url, () => {
+    categoriesMenuOpen.value = false;
+    mobileOpen.value = false;
+});
 </script>
 
 <template>
@@ -97,20 +113,8 @@ function exitOwnerPreview() {
         <header class="site-header">
             <div class="container header-main">
                 <Link href="/" class="brand" aria-label="الشمري للبلاستيك - الرئيسية">
-                    <img src="/brand/al-shamri-logo-v2.svg" alt="مؤسسة سعود الشمري للبلاستيك" width="148" height="75">
+                    <img src="/brand/al-shamri-logo-v2.svg" alt="مؤسسة سعود الشمري للبلاستيك" width="150" height="76">
                 </Link>
-
-                <nav class="main-nav" aria-label="التنقل الرئيسي">
-                    <Link href="/" :class="{ active: currentUrl === '/' }">الرئيسية</Link>
-                    <Link
-                        href="/products"
-                        :class="{ active: currentUrl.startsWith('/products') || currentUrl.startsWith('/categories') }"
-                    >
-                        المنتجات
-                    </Link>
-                    <Link href="/about" :class="{ active: currentUrl === '/about' }">من نحن</Link>
-                    <Link href="/contact" :class="{ active: currentUrl === '/contact' }">تواصل معنا</Link>
-                </nav>
 
                 <form class="header-search" role="search" @submit.prevent="submitSearch">
                     <span class="header-search__icon">
@@ -135,17 +139,19 @@ function exitOwnerPreview() {
                 </form>
 
                 <div class="header-actions">
-                    <Link v-if="store.salesEnabled" href="/cart" class="header-cta">
-                        <StoreIcon name="cart" :size="16" />
-                        <span>السلة<span v-if="page.props.cartCount"> ({{ page.props.cartCount }})</span></span>
+                    <Link v-if="store.inquiryEnabled !== false" href="/contact" class="header-cta header-cta--outline">
+                        <StoreIcon name="message" :size="16" />
+                        <span>تواصل معنا</span>
+                    </Link>
+                    <span v-if="store.salesEnabled && store.inquiryEnabled !== false" class="header-actions__divider" aria-hidden="true"></span>
+                    <Link v-if="store.salesEnabled" href="/cart" class="header-cta header-cta--cart">
+                        <StoreIcon name="cart" :size="17" />
+                        <span>السلة</span>
+                        <span class="header-cart-badge numeric">{{ page.props.cartCount ?? 0 }}</span>
                     </Link>
                     <Link v-if="store.salesEnabled" href="/orders/track" class="header-cta header-cta--subtle">
                         <StoreIcon name="truck" :size="16" />
                         <span>تتبع طلب</span>
-                    </Link>
-                    <Link v-if="store.inquiryEnabled !== false" href="/contact" class="header-cta">
-                        <StoreIcon name="message" :size="16" />
-                        <span>استفسر الآن</span>
                     </Link>
                     <button
                         class="mobile-menu-button"
@@ -157,6 +163,46 @@ function exitOwnerPreview() {
                         <StoreIcon :name="mobileOpen ? 'x' : 'menu'" :size="20" />
                     </button>
                 </div>
+            </div>
+
+            <div class="nav-strip">
+                <nav class="container main-nav" aria-label="التنقل الرئيسي">
+                    <Link href="/" :class="{ active: currentUrl === '/' }">الرئيسية</Link>
+                    <Link
+                        href="/products"
+                        :class="{ active: currentUrl.startsWith('/products') || currentUrl.startsWith('/categories') }"
+                    >
+                        المنتجات
+                    </Link>
+                    <div v-if="navCategories.length" ref="categoriesDropdownRef" class="nav-dropdown">
+                        <button
+                            type="button"
+                            :class="['nav-dropdown__trigger', { active: currentUrl.startsWith('/categories'), 'is-open': categoriesMenuOpen }]"
+                            :aria-expanded="categoriesMenuOpen"
+                            @click.stop="categoriesMenuOpen = !categoriesMenuOpen"
+                        >
+                            <span>التصنيفات</span>
+                            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </button>
+                        <div v-if="categoriesMenuOpen" class="nav-dropdown__menu" role="menu">
+                            <Link
+                                v-for="cat in navCategories"
+                                :key="cat.id"
+                                :href="`/categories/${cat.slug}`"
+                                class="nav-dropdown__item"
+                                role="menuitem"
+                                @click="categoriesMenuOpen = false"
+                            >
+                                <span>{{ cat.name }}</span>
+                                <StoreIcon name="arrow-left" :size="14" />
+                            </Link>
+                        </div>
+                    </div>
+                    <Link href="/about" :class="{ active: currentUrl === '/about' }">من نحن</Link>
+                    <Link href="/contact" :class="{ active: currentUrl === '/contact' }">تواصل معنا</Link>
+                </nav>
             </div>
 
             <nav v-if="mobileOpen" class="mobile-nav" aria-label="قائمة الجوال">

@@ -173,6 +173,16 @@ scheduled in the foundation-gaps phase). Full record:
   web UI (workflow push is permission-blocked for the app).
 - No merge to `main`, no publishing, no real sales activation.
 
+## Real Catalog Publishing & Safety Hardening (2026-12-12, Implemented/Tested)
+- `DatabaseSeeder` is intentionally empty in every environment, even with
+  `STORE_SEED_DEMO=true`. Demo data runs only via explicit class
+  (`php artisan db:seed --class=DemoDataSeeder`, local/testing only), and
+  `php artisan shmri:remove-demo-data` removes any leftover DEMO records.
+- `shmri:import-initial-catalog --publish` publishes imported products and
+  activates their categories cleanly without overwriting owner-edited fields;
+  default remains draft. `e2e/storefront.spec.ts` also verifies Filament login
+  and rendered image assets.
+
 ## Commercial Storefront & UI/UX Finalization (2026-12-12, Implemented/Tested; Activated = nothing)
 - Replaced all placeholder storefront data with the 6 commercial categories
   and 10 initial product photos imported cleanly into PostgreSQL and
@@ -188,8 +198,8 @@ scheduled in the foundation-gaps phase). Full record:
   with Filament row/bulk Publish controls.
 - Completed responsive commercial storefront redesign (`StoreLayout`, `Home`,
   `Products/Index`, `ProductCard`, `StudioShowcase`, `Cart/Checkout/Orders`):
-  single-row balanced sticky header, curved split hero & catalog banners
-  with dedicated studio packaging photography (`/brand/hero-banner-studio.jpg`,
+  symmetrical centered header + Categories dropdown menu, curved split hero &
+  catalog banners with studio packaging photography (`/brand/hero-banner-studio.jpg`,
   `/brand/catalog-banner-studio.jpg`, `/brand/about-banner-studio.jpg`),
   visual category photo cards, catalog toolbar (count, grid/list toggle, sort),
   clickable sidebar category filters with counts, and full-width bottom card CTAs.
