@@ -3,24 +3,30 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import StoreLayout from '../../layouts/StoreLayout.vue';
 import ProductCard from '../../components/ProductCard.vue';
+import StudioShowcase from '../../components/StudioShowcase.vue';
 import StoreIcon from '../../components/StoreIcon.vue';
-import type { Category, Paginated, Product } from '../../types/store';
+import type { Category, Paginated, Product, ShowcaseItem } from '../../types/store';
 
 defineOptions({ layout: StoreLayout });
 
 const props = defineProps<{
     products: Paginated<Product>;
     categories: Category[];
+    showcaseImages?: ShowcaseItem[];
     filters: { q?: string; category?: string; sort?: string; price_type?: string; availability?: string };
     categoryDescription?: string | null;
     heading?: string;
 }>();
 
+const safeSort = (value: unknown) => (typeof value === 'string' && value ? value : 'latest');
+
 const mobileFiltersOpen = ref(false);
+const viewMode = ref<'grid' | 'list'>('grid');
+
 const form = reactive({
     q: props.filters.q || '',
     category: props.filters.category || '',
-    sort: props.filters.sort || 'latest',
+    sort: safeSort(props.filters.sort),
     price_type: props.filters.price_type || '',
     availability: props.filters.availability || '',
 });
@@ -32,7 +38,7 @@ watch(
     (next) => {
         form.q = next.q || '';
         form.category = next.category || '';
-        form.sort = next.sort || 'latest';
+        form.sort = safeSort(next.sort);
         form.price_type = next.price_type || '';
         form.availability = next.availability || '';
     },
@@ -47,7 +53,17 @@ const activeCategoryName = computed(() => {
     return props.categories.find((c) => c.slug === form.category)?.name ?? form.category;
 });
 
-const hasActiveFilters = computed(() => Boolean(form.q.trim() || form.category || form.price_type || form.availability || (form.sort && form.sort !== 'latest')));
+const totalCategoryCount = computed(() =>
+    props.categories.reduce((sum, cat) => sum + (cat.products_count ?? 0), 0),
+);
+
+const hasActiveFilters = computed(() => Boolean(
+    form.q.trim()
+    || form.category
+    || form.price_type
+    || form.availability
+    || (form.sort && form.sort !== 'latest'),
+));
 
 function buildParams() {
     const params: Record<string, string> = {};
@@ -88,41 +104,98 @@ function clearQuery() {
         <meta property="og:title" :content="heading || 'المنتجات'" />
     </Head>
 
-    <section class="page-intro">
-        <div class="container">
-            <div class="breadcrumbs">
-                <Link href="/">الرئيسية</Link>
-                <span>/</span>
-                <Link v-if="heading" href="/products">المنتجات</Link>
-                <span v-if="heading">/</span>
-                <span>{{ heading || 'المنتجات' }}</span>
+    <section class="catalog-hero">
+        <div class="catalog-hero__wrap">
+            <div class="catalog-hero__copy">
+                <div class="catalog-hero__copy-inner">
+                    <div class="breadcrumbs breadcrumbs--compact">
+                        <Link href="/">الرئيسية</Link>
+                        <span>/</span>
+                        <Link v-if="heading" href="/products">المنتجات</Link>
+                        <span v-if="heading">/</span>
+                        <span>{{ heading || 'جميع المنتجات' }}</span>
+                    </div>
+
+                    <h1>{{ heading || 'جميع المنتجات' }}</h1>
+                    <p>{{ categoryDescription || 'تشكيلة متنوعة من المنتجات البلاستيكية والورقية ومستلزمات التعبئة والتغليف.' }}</p>
+
+                    <div class="catalog-hero__highlights">
+                        <span><StoreIcon name="box" :size="15" /> منتجات بلاستيكية وورقية</span>
+                        <span><StoreIcon name="layers" :size="15" /> تشكيلة تغليف متنوعة</span>
+                        <span><StoreIcon name="file-text" :size="15" /> مواصفات ووحدات واضحة</span>
+                    </div>
+                </div>
+
+                <svg class="catalog-hero__curve" viewBox="0 0 90 220" preserveAspectRatio="none" aria-hidden="true">
+                    <path d="M90 0 H14 C44 65 44 155 8 220 H90 Z" fill="#008B49" />
+                    <path d="M90 0 H28 C58 65 58 155 22 220 H90 Z" fill="#FFFFFF" />
+                </svg>
             </div>
-            <span class="section-kicker">كتالوج الشمري</span>
-            <h1>{{ heading || 'جميع المنتجات' }}</h1>
-            <p>{{ categoryDescription || 'تصفح المنتجات المتاحة ومواصفاتها، واستخدم البحث والتصنيفات للوصول لما تحتاجه.' }}</p>
+
+            <div class="catalog-hero__visual">
+                <StudioShowcase variant="catalog" />
+            </div>
         </div>
     </section>
 
-    <section class="section-block">
+    <section class="section-catalog">
         <div class="container">
-            <div v-if="categories.length" class="category-chips" role="navigation" aria-label="تصفية سريعة بالتصنيف">
-                <button
-                    type="button"
-                    :class="['chip', { active: !form.category }]"
-                    @click="selectCategory('')"
-                >
-                    جميع التصنيفات
-                </button>
-                <button
-                    v-for="cat in categories"
-                    :key="`chip-${cat.id}`"
-                    type="button"
-                    :class="['chip', { active: form.category === cat.slug }]"
-                    @click="selectCategory(cat.slug)"
-                >
-                    <span>{{ cat.name }}</span>
-                    <span v-if="typeof cat.products_count === 'number'" class="chip__count">{{ cat.products_count }}</span>
-                </button>
+            <div class="catalog-toolbar-box">
+                <div class="catalog-toolbar-box__start">
+                    <div class="view-switcher" role="group" aria-label="طريقة عرض المنتجات">
+                        <button
+                            type="button"
+                            :class="['view-switcher__btn', { active: viewMode === 'grid' }]"
+                            aria-label="عرض شبكي"
+                            @click="viewMode = 'grid'"
+                        >
+                            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                <rect x="1" y="1" width="6" height="6" rx="1.2" />
+                                <rect x="9" y="1" width="6" height="6" rx="1.2" />
+                                <rect x="1" y="9" width="6" height="6" rx="1.2" />
+                                <rect x="9" y="9" width="6" height="6" rx="1.2" />
+                            </svg>
+                        </button>
+                        <button
+                            type="button"
+                            :class="['view-switcher__btn', { active: viewMode === 'list' }]"
+                            aria-label="عرض قائمة"
+                            @click="viewMode = 'list'"
+                        >
+                            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                <rect x="1" y="2" width="14" height="2.6" rx="1" />
+                                <rect x="1" y="6.7" width="14" height="2.6" rx="1" />
+                                <rect x="1" y="11.4" width="14" height="2.6" rx="1" />
+                            </svg>
+                        </button>
+                    </div>
+
+                    <span class="catalog-results__count">
+                        عرض <strong>{{ products.data.length }}</strong> من أصل <strong>{{ products.total }}</strong> منتج
+                    </span>
+
+                    <div v-if="form.q || activeCategoryName" class="active-filters">
+                        <button v-if="form.q" type="button" class="active-filter-pill" @click="clearQuery">
+                            <span>بحث: {{ form.q }}</span>
+                            <StoreIcon name="x" :size="13" />
+                        </button>
+                        <button v-if="activeCategoryName" type="button" class="active-filter-pill" @click="selectCategory('')">
+                            <span>{{ activeCategoryName }}</span>
+                            <StoreIcon name="x" :size="13" />
+                        </button>
+                    </div>
+                </div>
+
+                <label class="inline-sort">
+                    <span>ترتيب المنتجات:</span>
+                    <select v-model="form.sort" aria-label="ترتيب المنتجات" @change="applyFilters">
+                        <option value="latest">الأحدث</option>
+                        <option value="featured">المميزة أولًا</option>
+                        <option value="name">الاسم (أ - ي)</option>
+                        <option value="price_asc">السعر: الأقل أولًا</option>
+                        <option value="price_desc">السعر: الأعلى أولًا</option>
+                    </select>
+                </label>
             </div>
 
             <div class="catalog-layout">
@@ -153,70 +226,92 @@ function clearQuery() {
                             >
                         </label>
 
-                        <label class="form-field">
-                            <span>التصنيف</span>
-                            <select v-model="form.category" @change="applyFilters">
-                                <option value="">جميع التصنيفات</option>
-                                <option v-for="category in categories" :key="category.id" :value="category.slug">
-                                    {{ category.name }}
-                                </option>
-                            </select>
-                        </label>
+                        <div class="filter-group">
+                            <span class="filter-group__title">التصنيف</span>
+                            <div class="filter-radio-list">
+                                <label :class="['filter-radio-row', { active: form.category === '' }]">
+                                    <input
+                                        v-model="form.category"
+                                        type="radio"
+                                        name="filter_category"
+                                        value=""
+                                        @change="applyFilters"
+                                    >
+                                    <span class="filter-radio-row__label">جميع التصنيفات</span>
+                                    <span class="filter-radio-row__count numeric">({{ totalCategoryCount || products.total }})</span>
+                                </label>
+                                <label
+                                    v-for="category in categories"
+                                    :key="category.id"
+                                    :class="['filter-radio-row', { active: form.category === category.slug }]"
+                                >
+                                    <input
+                                        v-model="form.category"
+                                        type="radio"
+                                        name="filter_category"
+                                        :value="category.slug"
+                                        @change="applyFilters"
+                                    >
+                                    <span class="filter-radio-row__label">{{ category.name }}</span>
+                                    <span v-if="typeof category.products_count === 'number'" class="filter-radio-row__count numeric">
+                                        ({{ category.products_count }})
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
 
-                        <label class="form-field">
-                            <span>ترتيب حسب</span>
-                            <select v-model="form.sort" @change="applyFilters">
-                                <option value="latest">الأحدث</option>
-                                <option value="featured">المميزة أولًا</option>
-                                <option value="name">الاسم (أ - ي)</option>
-                                <option value="price_asc">السعر: الأقل أولًا</option>
-                                <option value="price_desc">السعر: الأعلى أولًا</option>
-                            </select>
-                        </label>
+                        <div class="filter-group">
+                            <span class="filter-group__title">توفر المنتج</span>
+                            <div class="filter-radio-list">
+                                <label :class="['filter-radio-row', { active: form.availability === '' }]">
+                                    <input v-model="form.availability" type="radio" name="filter_availability" value="" @change="applyFilters">
+                                    <span class="filter-radio-row__label">جميع المنتجات</span>
+                                </label>
+                                <label :class="['filter-radio-row', { active: form.availability === 'in_stock' }]">
+                                    <input v-model="form.availability" type="radio" name="filter_availability" value="in_stock" @change="applyFilters">
+                                    <span class="filter-radio-row__label">متوفر حسب الرصيد</span>
+                                </label>
+                                <label :class="['filter-radio-row', { active: form.availability === 'out_of_stock' }]">
+                                    <input v-model="form.availability" type="radio" name="filter_availability" value="out_of_stock" @change="applyFilters">
+                                    <span class="filter-radio-row__label">غير متوفر حاليًا</span>
+                                </label>
+                            </div>
+                        </div>
 
-                        <label class="form-field">
-                            <span>طريقة عرض السعر</span>
-                            <select v-model="form.price_type" @change="applyFilters">
-                                <option value="">الكل</option>
-                                <option value="fixed">سعر معتمد</option>
-                                <option value="inquiry">السعر عند الاستفسار</option>
-                            </select>
-                        </label>
+                        <div class="filter-group">
+                            <span class="filter-group__title">طريقة عرض السعر</span>
+                            <div class="filter-radio-list">
+                                <label :class="['filter-radio-row', { active: form.price_type === '' }]">
+                                    <input v-model="form.price_type" type="radio" name="filter_price_type" value="" @change="applyFilters">
+                                    <span class="filter-radio-row__label">الكل</span>
+                                </label>
+                                <label :class="['filter-radio-row', { active: form.price_type === 'fixed' }]">
+                                    <input v-model="form.price_type" type="radio" name="filter_price_type" value="fixed" @change="applyFilters">
+                                    <span class="filter-radio-row__label">سعر معتمد</span>
+                                </label>
+                                <label :class="['filter-radio-row', { active: form.price_type === 'inquiry' }]">
+                                    <input v-model="form.price_type" type="radio" name="filter_price_type" value="inquiry" @change="applyFilters">
+                                    <span class="filter-radio-row__label">السعر عند الاستفسار</span>
+                                </label>
+                            </div>
+                        </div>
 
-                        <label class="form-field">
-                            <span>التوفر</span>
-                            <select v-model="form.availability" @change="applyFilters">
-                                <option value="">الكل</option>
-                                <option value="in_stock">متوفر حسب الرصيد</option>
-                                <option value="out_of_stock">غير متوفر حاليًا</option>
-                            </select>
-                        </label>
-
-                        <button class="button button-primary filter-submit" type="submit">تطبيق التصفية</button>
+                        <button class="button button-secondary filter-submit" type="submit">تطبيق التصفية</button>
                         <Link v-if="hasActiveFilters" href="/products" class="clear-filters">مسح جميع الفلاتر</Link>
                     </form>
                 </aside>
 
                 <div class="catalog-results">
-                    <div class="catalog-results__bar">
-                        <span class="catalog-results__count">
-                            عرض <strong>{{ products.data.length }}</strong> من أصل <strong>{{ products.total }}</strong> منتج
-                        </span>
-
-                        <div v-if="form.q || activeCategoryName" class="active-filters">
-                            <button v-if="form.q" type="button" class="active-filter-pill" @click="clearQuery">
-                                <span>بحث: {{ form.q }}</span>
-                                <StoreIcon name="x" :size="13" />
-                            </button>
-                            <button v-if="activeCategoryName" type="button" class="active-filter-pill" @click="selectCategory('')">
-                                <span>التصنيف: {{ activeCategoryName }}</span>
-                                <StoreIcon name="x" :size="13" />
-                            </button>
-                        </div>
-                    </div>
-
-                    <div v-if="products.data.length" class="product-grid product-grid--catalog">
-                        <ProductCard v-for="product in products.data" :key="product.id" :product="product" />
+                    <div
+                        v-if="products.data.length"
+                        :class="viewMode === 'list' ? 'product-list-catalog' : 'product-grid product-grid--catalog'"
+                    >
+                        <ProductCard
+                            v-for="product in products.data"
+                            :key="product.id"
+                            :product="product"
+                            :view="viewMode"
+                        />
                     </div>
 
                     <div v-else class="empty-catalog">

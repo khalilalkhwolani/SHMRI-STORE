@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Storefront;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Services\OwnerPreview;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -21,22 +22,24 @@ class ProductController
 
     public function category(Request $request, string $slug): Response
     {
-        $category = Category::query()->active()->where('slug', $slug)->firstOrFail();
+        $ownerPreview = app(OwnerPreview::class)->isActive($request);
+        $category = Category::query()->visibleForStorefront($ownerPreview)->where('slug', $slug)->firstOrFail();
 
         return $this->catalog($request, $category);
     }
 
-    public function show(string $slug): Response
+    public function show(Request $request, string $slug): Response
     {
+        $ownerPreview = app(OwnerPreview::class)->isActive($request);
         $product = Product::query()
-            ->published()
+            ->visibleForStorefront($ownerPreview)
             ->with(['category', 'images'])
             ->where('slug', $slug)
             ->firstOrFail();
 
         return Inertia::render('Products/Show', [
             'product' => $product,
-            'relatedProducts' => Product::query()->published()
+            'relatedProducts' => Product::query()->visibleForStorefront($ownerPreview)
                 ->where('category_id', $product->category_id)
                 ->whereKeyNot($product->id)
                 ->with('category')
@@ -48,6 +51,8 @@ class ProductController
 
     private function catalog(Request $request, ?Category $fixedCategory = null): Response
     {
+        $ownerPreview = app(OwnerPreview::class)->isActive($request);
+
         $filters = Validator::make($request->query(), [
             'q' => ['nullable', 'string', 'max:100'],
             'category' => ['nullable', 'string', 'max:150'],
@@ -58,7 +63,7 @@ class ProductController
             'per_page' => ['nullable', 'integer', 'in:12,24,48'],
         ])->validate();
 
-        $query = Product::query()->published()->with('category');
+        $query = Product::query()->visibleForStorefront($ownerPreview)->with('category');
 
         if ($fixedCategory !== null) {
             $query->where('category_id', $fixedCategory->id);
@@ -103,24 +108,40 @@ class ProductController
         };
 
         $perPage = (int) ($filters['per_page'] ?? 12);
+        $showcaseImages = Product::query()
+            ->visibleForStorefront($ownerPreview)
+            ->whereNotNull('image_path')
+            ->orderBy('id')
+            ->limit(5)
+            ->get(['id', 'name', 'slug', 'image_path'])
+            ->map(fn (Product $p): array => [
+                'id' => $p->id,
+                'name' => $p->name,
+                'slug' => $p->slug,
+                'image_url' => $p->image_url,
+            ])
+            ->values();
 
         return Inertia::render('Products/Index', [
             'products' => $query->paginate($perPage)->withQueryString(),
             'categories' => Category::query()
-                ->active()
-                ->withCount(['products' => fn (Builder $builder) => $builder->published()])
+                ->visibleForStorefront($ownerPreview)
+                ->withCount(['products' => fn (Builder $builder) => $builder->visibleForStorefront($ownerPreview)])
                 ->orderBy('sort_order')
                 ->orderBy('name')
                 ->get(['id', 'name', 'slug', 'description']),
-            'filters' => array_filter([
-                'q' => $filters['q'] ?? null,
-                'category' => $filters['category'] ?? null,
-                'sort' => $filters['sort'] ?? null,
-                'price_type' => $filters['price_type'] ?? null,
-                'availability' => $filters['availability'] ?? null,
-                'featured' => ! empty($filters['featured']) ? true : null,
-                'per_page' => $perPage !== 12 ? $perPage : null,
-            ], fn ($value): bool => $value !== null && $value !== ''),
+            'showcaseImages' => $showcaseImages,
+            'filters' => [
+                'sort' => $filters['sort'] ?? 'latest',
+                ...array_filter([
+                    'q' => $filters['q'] ?? null,
+                    'category' => $filters['category'] ?? null,
+                    'price_type' => $filters['price_type'] ?? null,
+                    'availability' => $filters['availability'] ?? null,
+                    'featured' => ! empty($filters['featured']) ? true : null,
+                    'per_page' => $perPage !== 12 ? $perPage : null,
+                ], fn ($value): bool => $value !== null && $value !== ''),
+            ],
             'heading' => $fixedCategory?->name,
             'categoryDescription' => $fixedCategory?->description,
         ]);

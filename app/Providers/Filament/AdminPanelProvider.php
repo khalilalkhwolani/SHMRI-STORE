@@ -3,9 +3,11 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Widgets\StoreOverviewWidget;
+use App\Services\OwnerPreview;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationItem;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
@@ -34,6 +36,14 @@ class AdminPanelProvider extends PanelProvider
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\\Filament\\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')
             ->pages([Dashboard::class])
+            ->navigationItems([
+                NavigationItem::make('معاينة المتجر للمالك')
+                    ->url(fn (): string => route('owner-preview.enter'), shouldOpenInNewTab: true)
+                    ->icon('heroicon-o-eye')
+                    ->group('الكتالوج')
+                    ->sort(99)
+                    ->visible(fn (): bool => app(OwnerPreview::class)->isAuthorized(auth()->user())),
+            ])
             ->widgets([StoreOverviewWidget::class])
             ->middleware([
                 EncryptCookies::class,

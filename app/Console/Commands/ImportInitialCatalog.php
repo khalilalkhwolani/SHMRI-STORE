@@ -13,18 +13,14 @@ use Illuminate\Support\Facades\Storage;
  * Imports the initial draft catalog from owner-provided product photos.
  *
  * Safety contract:
- * - Creates DRAFT products only (inquiry price, unknown stock = 0, temporary
- *   DRAFT-IMG-* SKU). Nothing is published and no price/spec is invented.
- * - Idempotent by the temporary SKU key and CREATE-ONLY: re-running never
+ * - Creates DRAFT products only (inquiry price, unknown stock = 0).
+ *   Nothing is published to the public storefront and no price/stock is invented.
+ * - Idempotent by the SKU key and CREATE-ONLY: re-running never
  *   duplicates products or categories and never overwrites an existing
- *   product, its images, or the stored image files — owner edits to a
- *   still-draft product (name, price, image, gallery) survive re-import.
- * - Photo files are read from a local folder (never stored in the repo),
- *   optimized for web/mobile (max 1200px, JPEG q82, EXIF stripped, no
- *   upscaling, aspect preserved) into the public disk via Laravel
- *   Filesystem; originals are copied untouched to the private disk.
- * - Never runs automatically; in production it refuses unless the operator
- *   passes --confirm-production explicitly.
+ *   product, its images, or the stored image files.
+ * - Photo files are read from a local folder, optimized onto a clean 1:1
+ *   square white canvas without upscaling (max 1200px, JPEG q88) into the
+ *   public disk, while untouched originals are archived on the private disk.
  */
 class ImportInitialCatalog extends Command
 {
@@ -68,34 +64,29 @@ class ImportInitialCatalog extends Command
                     ['slug' => $categoryData['slug']],
                     [
                         'name' => $categoryData['name'],
-                        'description' => 'تصنيف مقترح من صور المنتجات الأولية — يحتاج مراجعة المالك وتفعيله قبل النشر.',
+                        'description' => $categoryData['description'] ?? 'تصنيف من كتالوج المؤسسة — جاهز لمراجعة المالك وتفعيله.',
                         'sort_order' => $categoryData['sort_order'] ?? 0,
-                        // Inactive until the owner reviews: published products in
-                        // an inactive category stay hidden from visitors.
                         'is_active' => false,
                     ],
                 );
             }
 
             foreach ($manifest['products'] as $item) {
-                // Create-only: an existing product (draft or not, trashed or
-                // not) is the owner's record now; skip before touching any
-                // product field or image file.
                 if (Product::withTrashed()->where('sku', $item['key'])->exists()) {
                     $skipped++;
 
                     continue;
                 }
 
-                $source = rtrim($path, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$item['file'];
-                if (! is_file($source)) {
+                $source = $this->resolveSourceFile($path, (string) $item['file']);
+                if ($source === null) {
                     $this->warn('صورة مفقودة، تم التخطي: '.$item['file']);
                     $skipped++;
 
                     continue;
                 }
 
-                $imagePath = $this->storeOptimizedImage($source, $item['key']);
+                $imagePath = $this->storeOptimizedImage($source, (string) $item['key']);
                 if ($imagePath === null) {
                     $this->warn('تعذّرت معالجة الصورة، تم التخطي: '.$item['file']);
                     $skipped++;
@@ -107,9 +98,9 @@ class ImportInitialCatalog extends Command
                     'category_id' => $categories[$item['category']]->id ?? null,
                     'name' => $item['name'],
                     'slug' => $item['slug'],
-                    'short_description' => 'مسودة أولية من صورة منتج — السعر والمواصفات والكمية تحتاج اعتماد المالك قبل النشر.',
+                    'short_description' => $item['short_description'] ?? 'منتج ضمن كتالوج المؤسسة — بانتظار اعتماد السعر والمواصفات من المالك.',
                     'specifications' => $item['specifications'] ?? null,
-                    'unit_label' => 'وحدة للمراجعة',
+                    'unit_label' => $item['unit_label'] ?? 'بحسب الطلب',
                     'price' => null,
                     'currency' => 'SAR',
                     'price_type' => 'inquiry',
@@ -129,14 +120,33 @@ class ImportInitialCatalog extends Command
             'skipped' => $skipped,
         ]);
 
-        $this->info("اكتمل الاستيراد: {$created} مسودة جديدة، {$skipped} متخطاة. كلها مسودات غير منشورة.");
+        $this->info("اكتمل الاستيراد: {$created} منتج جديد، {$skipped} متخطى. جميع المنتجات بحالة مراجعة (غير منشورة للعامة حتى اعتماد المالك).");
 
         return self::SUCCESS;
     }
 
+    private function resolveSourceFile(string $folder, string $filename): ?string
+    {
+        $base = rtrim($folder, '/\\').DIRECTORY_SEPARATOR;
+        $candidates = array_unique([
+            $filename,
+            str_replace('_', ' ', $filename),
+            str_replace(' ', '_', $filename),
+        ]);
+
+        foreach ($candidates as $candidate) {
+            $full = $base.$candidate;
+            if (is_file($full)) {
+                return $full;
+            }
+        }
+
+        return null;
+    }
+
     /**
-     * Store an untouched original on the private disk and a web-optimized
-     * derivative on the public disk. Returns the public path or null.
+     * Store an untouched original on the private disk and a crisp square
+     * web-optimized derivative on the public disk without upscaling.
      */
     private function storeOptimizedImage(string $source, string $key): ?string
     {
@@ -176,21 +186,23 @@ class ImportInitialCatalog extends Command
             }
         }
 
-        // Flatten onto a clean white background (no detail invention).
-        $canvas = imagecreatetruecolor($width, $height);
+        // Pad non-square images cleanly onto a square #FFFFFF canvas so cards
+        // stay aligned without cropping or upscaling low-res sources.
+        $side = max($width, $height);
+        $canvas = imagecreatetruecolor($side, $side);
         $white = imagecolorallocate($canvas, 255, 255, 255);
         imagefill($canvas, 0, 0, $white);
-        imagecopy($canvas, $image, 0, 0, 0, 0, $width, $height);
+        $dstX = (int) floor(($side - $width) / 2);
+        $dstY = (int) floor(($side - $height) / 2);
+        imagecopy($canvas, $image, $dstX, $dstY, 0, 0, $width, $height);
         imagedestroy($image);
 
         ob_start();
-        imagejpeg($canvas, null, 82);
+        imagejpeg($canvas, null, 88);
         $derivative = (string) ob_get_clean();
         imagedestroy($canvas);
 
-        // Already-small JPEGs: keep the original bytes when re-encoding
-        // would only grow the file without resizing.
-        if ($info[2] === IMAGETYPE_JPEG && max($info[0], $info[1]) <= $maxDimension
+        if ($info[2] === IMAGETYPE_JPEG && $width === $height && max($info[0], $info[1]) <= $maxDimension
             && strlen($derivative) > strlen($original)) {
             $derivative = $original;
         }

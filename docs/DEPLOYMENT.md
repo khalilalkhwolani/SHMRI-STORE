@@ -36,3 +36,8 @@ Pending integrations/compliance (no invented values):
 - [ ] Delivery zones/fees/times or pickup decision; tax registration/rate; ZATCA applicability/phase/wave confirmed from official sources.
 - [ ] Approved policy texts (privacy, returns/cancellation consistent with consumer rights).
 - [ ] Compliance gate review + explicit owner approval before enabling sales mode in production (server-side block must be lifted deliberately in code/config at that point, not bypassed).
+
+## Catalog media portability and private owner preview (`Implemented`)
+- `php artisan shmri:export-catalog [output.zip]` validates that every referenced `image_path` and gallery image exists on `storage/app/public` and bundles categories, products, gallery metadata, and media bytes into a single ZIP (`storage/app/private/catalog-exports/shmri-catalog-bundle.zip` by default).
+- `php artisan shmri:import-catalog <bundle.zip>` restores physical media files and catalog records cleanly onto staging or hosting (pass `--overwrite` to update existing SKUs; production requires `--confirm-production`).
+- Authenticated `owner`/`admin` users can toggle private storefront preview (`معاينة المتجر للمالك`) from `/admin` (`/owner-preview/enter`, `/owner-preview/exit`) to verify draft products and pending categories with real product photos before publishing; public visitors never see unpublished records.

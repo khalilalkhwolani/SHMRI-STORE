@@ -27,4 +27,9 @@ class Category extends Model
     {
         return $query->where('is_active', true);
     }
+
+    public function scopeVisibleForStorefront($query, bool $ownerPreview = false)
+    {
+        return $ownerPreview ? $query : $query->where('is_active', true);
+    }
 }

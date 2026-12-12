@@ -9,6 +9,7 @@ use App\Filament\Resources\Products\RelationManagers\ImagesRelationManager;
 use App\Models\Product;
 use App\Services\InventoryService;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -19,6 +20,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
@@ -91,6 +93,34 @@ class ProductResource extends Resource
             ])
             ->recordActions([
                 EditAction::make()->label('تعديل'),
+                Action::make('publish')
+                    ->authorize('update')
+                    ->label('نشر')
+                    ->icon('heroicon-o-check-circle')
+                    ->color('success')
+                    ->visible(fn (Product $record): bool => $record->status !== 'published')
+                    ->requiresConfirmation()
+                    ->action(function (Product $record): void {
+                        if ($record->category && ! $record->category->is_active) {
+                            $record->category->update(['is_active' => true]);
+                        }
+                        $record->update([
+                            'status' => 'published',
+                            'published_at' => $record->published_at ?? now(),
+                        ]);
+                        Notification::make()->success()->title('تم نشر المنتج في المتجر')->send();
+                    }),
+                Action::make('unpublish')
+                    ->authorize('update')
+                    ->label('إرجاع للمسودة')
+                    ->icon('heroicon-o-eye-slash')
+                    ->color('gray')
+                    ->visible(fn (Product $record): bool => $record->status === 'published')
+                    ->requiresConfirmation()
+                    ->action(function (Product $record): void {
+                        $record->update(['status' => 'draft']);
+                        Notification::make()->success()->title('تم إرجاع المنتج إلى المسودة')->send();
+                    }),
                 Action::make('adjustStock')
                     ->authorize('adjustStock')
                     ->label('حركة مخزون')
@@ -106,7 +136,31 @@ class ProductResource extends Resource
                     ->requiresConfirmation(),
                 DeleteAction::make()->label('أرشفة'),
             ])
-            ->toolbarActions([BulkActionGroup::make([DeleteBulkAction::make()->label('أرشفة المحدد')])])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('publishSelected')
+                        ->label('نشر المحدد')
+                        ->icon('heroicon-o-check-circle')
+                        ->color('success')
+                        ->requiresConfirmation()
+                        ->action(function ($records): void {
+                            foreach ($records as $record) {
+                                if (! auth()->user()?->can('update', $record)) {
+                                    continue;
+                                }
+                                if ($record->category && ! $record->category->is_active) {
+                                    $record->category->update(['is_active' => true]);
+                                }
+                                $record->update([
+                                    'status' => 'published',
+                                    'published_at' => $record->published_at ?? now(),
+                                ]);
+                            }
+                            Notification::make()->success()->title('تم نشر المنتجات المحددة')->send();
+                        }),
+                    DeleteBulkAction::make()->label('أرشفة المحدد'),
+                ]),
+            ])
             ->defaultSort('created_at', 'desc');
     }
 

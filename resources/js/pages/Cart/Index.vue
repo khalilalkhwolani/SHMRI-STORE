@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import StoreLayout from '../../layouts/StoreLayout.vue';
+import StoreIcon from '../../components/StoreIcon.vue';
+import ProductPlaceholder from '../../components/ProductPlaceholder.vue';
 import type { CartData } from '../../types/store';
 import { formatMoney } from '../../utils/store';
 
@@ -10,9 +12,11 @@ defineProps<{ cart: CartData }>();
 function setQuantity(productId: number, quantity: number) {
     router.patch(`/cart/${productId}`, { quantity }, { preserveScroll: true });
 }
+
 function remove(productId: number) {
     router.delete(`/cart/${productId}`, { preserveScroll: true });
 }
+
 function clear() {
     router.post('/cart/clear', {}, { preserveScroll: true });
 }
@@ -20,59 +24,124 @@ function clear() {
 
 <template>
     <Head title="سلة التسوق" />
+
+    <section class="page-intro">
+        <div class="container">
+            <div class="breadcrumbs">
+                <Link href="/">الرئيسية</Link>
+                <span>/</span>
+                <Link href="/products">المنتجات</Link>
+                <span>/</span>
+                <span>سلة التسوق</span>
+            </div>
+            <span class="section-kicker">مراجعة المشتريات</span>
+            <h1>سلة التسوق</h1>
+        </div>
+    </section>
+
     <section class="section-block">
         <div class="container">
-            <h1>سلة التسوق</h1>
-            <div v-if="!cart.lines.length" class="commerce-empty">
-                <p>سلتك فارغة.</p>
-                <Link href="/products" class="button button-primary">تصفح المنتجات</Link>
+            <div v-if="!cart.lines.length" class="empty-catalog">
+                <div class="empty-icon"><StoreIcon name="cart" :size="26" /></div>
+                <h2>سلة التسوق فارغة</h2>
+                <p>تصفح المنتجات المعتمدة بالأسعار المتاحة لإضافتها إلى السلة.</p>
+                <Link href="/products" class="button button-primary">
+                    <span>تصفح المنتجات</span>
+                    <StoreIcon name="arrow-left" :size="16" />
+                </Link>
             </div>
+
             <template v-else>
                 <div v-if="cart.has_price_changes" class="commerce-alert" role="alert">
-                    تغيّر سعر بعض المنتجات منذ إضافتها إلى السلة؛ الأسعار المعروضة الآن هي الأسعار الحالية من المتجر.
+                    <StoreIcon name="alert-circle" :size="18" />
+                    <span>تغيّر سعر بعض المنتجات منذ إضافتها إلى السلة؛ الأسعار المعروضة الآن هي الأسعار الحالية من المتجر.</span>
                 </div>
-                <div class="commerce-table-wrap">
-                    <table class="commerce-table">
-                        <thead>
-                            <tr><th>المنتج</th><th>سعر الوحدة</th><th>الكمية</th><th>الإجمالي</th><th></th></tr>
-                        </thead>
-                        <tbody>
-                            <tr v-for="line in cart.lines" :key="line.product_id">
-                                <td>
-                                    <Link v-if="line.slug" :href="`/products/${line.slug}`">{{ line.name }}</Link>
-                                    <span v-else>{{ line.name }}</span>
-                                    <small class="commerce-muted">{{ line.sku }} · {{ line.unit_label }}</small>
-                                    <p v-if="line.issue" class="commerce-error">{{ line.issue }}</p>
-                                    <p v-if="line.price_changed" class="commerce-error">
-                                        تغيّر السعر من {{ formatMoney(line.price_at_add ?? 0) }} إلى {{ formatMoney(line.unit_price ?? 0) }} ر.س
-                                    </p>
-                                </td>
-                                <td class="numeric">{{ line.unit_price ? `${formatMoney(line.unit_price ?? 0)} ر.س` : '—' }}</td>
-                                <td>
-                                    <div class="qty-control">
-                                        <button type="button" aria-label="إنقاص" @click="setQuantity(line.product_id, line.quantity - 1)">−</button>
-                                        <input
-                                            type="number" min="0" :value="line.quantity" aria-label="الكمية"
-                                            @change="setQuantity(line.product_id, Number(($event.target as HTMLInputElement).value))"
-                                        >
-                                        <button type="button" aria-label="زيادة" @click="setQuantity(line.product_id, line.quantity + 1)">+</button>
-                                    </div>
-                                    <small class="commerce-muted">المتاح: {{ line.available_quantity }}</small>
-                                </td>
-                                <td class="numeric">{{ formatMoney(line.line_total) }} ر.س</td>
-                                <td><button type="button" class="commerce-link-danger" @click="remove(line.product_id)">حذف</button></td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-                <div class="commerce-summary">
-                    <p>المجموع الفرعي: <strong class="numeric">{{ formatMoney(cart.subtotal) }} ر.س</strong></p>
-                    <p class="commerce-muted">تُحسب رسوم التوصيل والضريبة (إن كانت مهيأة ومفعلة) وتُعرض قبل تأكيد الطلب.</p>
-                    <div class="commerce-actions">
-                        <Link v-if="!cart.has_issues" href="/checkout" class="button button-primary">إتمام الشراء كضيف</Link>
-                        <button type="button" class="button button-secondary" @click="clear">تفريغ السلة</button>
-                        <Link href="/products" class="button button-secondary">متابعة التسوق</Link>
+
+                <div class="commerce-grid">
+                    <div class="commerce-card">
+                        <div class="commerce-table-wrap">
+                            <table class="commerce-table">
+                                <thead>
+                                    <tr>
+                                        <th>المنتج</th>
+                                        <th>سعر الوحدة</th>
+                                        <th>الكمية</th>
+                                        <th>الإجمالي</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-for="line in cart.lines" :key="line.product_id">
+                                        <td>
+                                            <div class="commerce-line-product">
+                                                <div class="commerce-line-thumb">
+                                                    <img v-if="line.image_url" :src="line.image_url" :alt="line.name" loading="lazy">
+                                                    <ProductPlaceholder v-else />
+                                                </div>
+                                                <div>
+                                                    <Link v-if="line.slug" :href="`/products/${line.slug}`" class="commerce-line-title">
+                                                        {{ line.name }}
+                                                    </Link>
+                                                    <strong v-else class="commerce-line-title">{{ line.name }}</strong>
+                                                    <small class="commerce-muted">
+                                                        <bdi dir="ltr">{{ line.sku }}</bdi> · {{ line.unit_label }}
+                                                    </small>
+                                                    <p v-if="line.issue" class="commerce-error">{{ line.issue }}</p>
+                                                    <p v-if="line.price_changed" class="commerce-error">
+                                                        تغيّر السعر من {{ formatMoney(line.price_at_add ?? 0) }} إلى {{ formatMoney(line.unit_price ?? 0) }} ر.س
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="numeric">{{ line.unit_price ? `${formatMoney(line.unit_price ?? 0)} ر.س` : '—' }}</td>
+                                        <td>
+                                            <div class="qty-control">
+                                                <button type="button" aria-label="إنقاص" @click="setQuantity(line.product_id, line.quantity - 1)">
+                                                    <StoreIcon name="minus" :size="14" />
+                                                </button>
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    :value="line.quantity"
+                                                    aria-label="الكمية"
+                                                    @change="setQuantity(line.product_id, Number(($event.target as HTMLInputElement).value))"
+                                                >
+                                                <button type="button" aria-label="زيادة" @click="setQuantity(line.product_id, line.quantity + 1)">
+                                                    <StoreIcon name="plus" :size="14" />
+                                                </button>
+                                            </div>
+                                            <small class="commerce-muted">المتاح: {{ line.available_quantity }}</small>
+                                        </td>
+                                        <td class="numeric"><strong>{{ formatMoney(line.line_total) }} ر.س</strong></td>
+                                        <td>
+                                            <button type="button" class="commerce-link-danger" aria-label="حذف" @click="remove(line.product_id)">
+                                                <StoreIcon name="trash" :size="16" />
+                                            </button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
+
+                    <aside class="commerce-summary">
+                        <h2>ملخص السلة</h2>
+                        <dl class="commerce-totals">
+                            <div>
+                                <dt>المجموع الفرعي</dt>
+                                <dd class="numeric">{{ formatMoney(cart.subtotal) }} ر.س</dd>
+                            </div>
+                        </dl>
+                        <p class="commerce-muted">تُحسب رسوم التوصيل والضريبة (إن كانت مهيأة ومفعلة) وتُعرض قبل تأكيد الطلب.</p>
+                        <div class="commerce-summary__actions">
+                            <Link v-if="!cart.has_issues" href="/checkout" class="button button-primary">
+                                <span>إتمام الشراء كضيف</span>
+                                <StoreIcon name="arrow-left" :size="16" />
+                            </Link>
+                            <Link href="/products" class="button button-secondary">متابعة التسوق</Link>
+                            <button type="button" class="commerce-clear-btn" @click="clear">تفريغ السلة</button>
+                        </div>
+                    </aside>
                 </div>
             </template>
         </div>

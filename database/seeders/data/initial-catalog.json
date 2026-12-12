@@ -1,1 +1,173 @@
-{"categories":[{"name":"ورقيات ومناديل","slug":"paper-and-tissues","sort_order":1},{"name":"أكواب ورقية","slug":"paper-cups","sort_order":2},{"name":"أكواب بلاستيكية","slug":"plastic-cups","sort_order":3},{"name":"علب تغليف","slug":"packaging-boxes","sort_order":4},{"name":"علب صوص","slug":"sauce-containers","sort_order":5},{"name":"أكياس ورقية","slug":"paper-bags","sort_order":6}],"description":"Initial draft catalog prepared from owner-provided product photos (2026-12-10). Drafts only: no invented prices, stock or specifications. Visible-on-photo facts are marked for owner review. Photo files themselves are NOT stored in the repository; the import command reads them from a local folder.","products":[{"category":"paper-and-tissues","file":"WhatsApp_Image_2026-12-10_at_1.24.53_AM.jpeg","key":"DRAFT-IMG-01","name":"رولات ورق حمام / مناديل بيضاء (مسودة للمراجعة)","slug":"draft-toilet-paper-rolls","specifications":{"حالة البيانات":"مسودة أولية من صورة — تحتاج مراجعة المالك قبل النشر"}},{"category":"paper-and-tissues","file":"WhatsApp_Image_2026-12-10_at_1.24.26_AM.jpeg","key":"DRAFT-IMG-02","name":"رول ورقي كبير (مسودة للمراجعة)","slug":"draft-large-paper-roll","specifications":{"حالة البيانات":"مسودة أولية من صورة — تحتاج مراجعة المالك قبل النشر"}},{"category":"packaging-boxes","file":"WhatsApp_Image_2026-12-10_at_1.20.52_AM.jpeg","key":"DRAFT-IMG-03","name":"علب بيتزا كرتونية حمراء مطبوعة (مسودة للمراجعة)","slug":"draft-pizza-boxes","specifications":{"حالة البيانات":"مسودة أولية من صورة — تحتاج مراجعة المالك قبل النشر"}},{"category":"sauce-containers","file":"WhatsApp_Image_2026-12-10_at_1.20.08_AM.jpeg","key":"DRAFT-IMG-04","name":"علب صوص صغيرة بأغطية (مسودة للمراجعة)","slug":"draft-sauce-containers","specifications":{"الألوان الظاهرة في الصورة":"شفاف / أسود / أبيض (قابل للمراجعة)","حالة البيانات":"مسودة أولية من صورة — تحتاج مراجعة المالك قبل النشر"}},{"category":"paper-cups","file":"WhatsApp_Image_2026-12-10_at_1.19.20_AM.jpeg","key":"DRAFT-IMG-05","name":"كوب ورقي أسود (مسودة للمراجعة)","slug":"draft-black-paper-cup","specifications":{"حالة البيانات":"مسودة أولية من صورة — تحتاج مراجعة المالك قبل النشر"}},{"category":"paper-cups","file":"WhatsApp_Image_2026-12-10_at_1.19.00_AM.jpeg","key":"DRAFT-IMG-06","name":"كوب ورقي أحمر Hot Coffee (مسودة للمراجعة)","slug":"draft-red-paper-cup","specifications":{"حالة البيانات":"مسودة أولية من صورة — تحتاج مراجعة المالك قبل النشر"}},{"category":"paper-cups","file":"WhatsApp_Image_2026-12-10_at_1.18.25_AM.jpeg","key":"DRAFT-IMG-07","name":"أكواب ورقية 7OZ (مسودة للمراجعة)","slug":"draft-paper-cups-7oz","specifications":{"العبوة الظاهرة في الصورة":"ربطة 50 قطعة وكرتون (قابل للمراجعة)","المقاس الظاهر في الصورة":"7OZ (قابل للمراجعة)","حالة البيانات":"مسودة أولية من صورة — تحتاج مراجعة المالك قبل النشر"}},{"category":"paper-bags","file":"WhatsApp_Image_2026-12-10_at_1.18.01_AM.jpeg","key":"DRAFT-IMG-08","name":"أكياس ورقية بنية بمقاسات مرقمة (مسودة للمراجعة)","slug":"draft-brown-paper-bags","specifications":{"المقاسات الظاهرة في الصورة":"1، 2، 3، 5، 7، 8، 9 (قابل للمراجعة)","حالة البيانات":"مسودة أولية من صورة — تحتاج مراجعة المالك قبل النشر"}},{"category":"paper-cups","file":"WhatsApp_Image_2026-12-10_at_1.16.39_AM.jpeg","key":"DRAFT-IMG-09","name":"أكواب قهوة ورقية بنية (مسودة للمراجعة)","slug":"draft-brown-coffee-cups","specifications":{"حالة البيانات":"مسودة أولية من صورة — تحتاج مراجعة المالك قبل النشر"}},{"category":"plastic-cups","file":"WhatsApp_Image_2026-12-10_at_1.16.17_AM.jpeg","key":"DRAFT-IMG-10","name":"أكواب بلاستيكية بيضاء (مسودة للمراجعة)","slug":"draft-white-plastic-cups","specifications":{"حالة البيانات":"مسودة أولية من صورة — تحتاج مراجعة المالك قبل النشر"}}]}
+{
+  "categories": [
+    {
+      "name": "الأكواب الورقية",
+      "slug": "paper-cups",
+      "sort_order": 1,
+      "description": "أكواب ورقية بأحجام وتصاميم متعددة للمشروبات الساخنة والباردة."
+    },
+    {
+      "name": "الأكواب البلاستيكية",
+      "slug": "plastic-cups",
+      "sort_order": 2,
+      "description": "أكواب بلاستيكية عملية للاستخدامات اليومية والتقديم."
+    },
+    {
+      "name": "علب الصوص",
+      "slug": "sauce-containers",
+      "sort_order": 3,
+      "description": "علب صوص بأغطية محكمة بمقاسات وألوان متنوعة."
+    },
+    {
+      "name": "علب التغليف",
+      "slug": "packaging-boxes",
+      "sort_order": 4,
+      "description": "كراتين وعلب تغليف للوجبات والمخبوزات والمنتجات."
+    },
+    {
+      "name": "الأكياس الورقية",
+      "slug": "paper-bags",
+      "sort_order": 5,
+      "description": "أكياس ورقية بمقاسات مرقمة متعددة لتعبئة الطلبات."
+    },
+    {
+      "name": "الورقيات والمناديل",
+      "slug": "paper-and-tissues",
+      "sort_order": 6,
+      "description": "رولات ورقية ومناشف ومناديل للاستخدام التجاري واليومي."
+    }
+  ],
+  "description": "Initial commercial catalog structure built from owner-provided product photos. Products stay in review/draft until the merchant sets approved prices, units, stock and publishes them.",
+  "products": [
+    {
+      "category": "paper-cups",
+      "file": "WhatsApp Image 2026-12-10 at 1.18.25 AM.jpeg",
+      "key": "SHMRI-PC-07",
+      "name": "أكواب ورقية 7 أونصات",
+      "slug": "paper-cups-7oz",
+      "unit_label": "ربطة / كرتون",
+      "short_description": "أكواب ورقية مقاس 7 أونصات (7OZ) بربطة 50 كوبًا وكرتون تعبئة.",
+      "specifications": {
+        "المقاس الظاهر": "7 أونصات (7OZ)",
+        "التعبئة الظاهرة": "ربطة 50 كوب / كرتون"
+      }
+    },
+    {
+      "category": "paper-cups",
+      "file": "WhatsApp Image 2026-12-10 at 1.19.00 AM.jpeg",
+      "key": "SHMRI-PC-RD",
+      "name": "كوب ورقي أحمر Hot Coffee",
+      "slug": "red-hot-coffee-paper-cup",
+      "unit_label": "بحسب الطلب",
+      "short_description": "كوب ورقي أحمر مطبوع عليه عبارة Hot Coffee للمشروبات الساخنة.",
+      "specifications": {
+        "اللون والتصميم": "أحمر مطبوع Hot Coffee",
+        "النوع": "أكواب ورقية"
+      }
+    },
+    {
+      "category": "paper-cups",
+      "file": "WhatsApp Image 2026-12-10 at 1.19.20 AM.jpeg",
+      "key": "SHMRI-PC-BK",
+      "name": "كوب ورقي أسود",
+      "slug": "black-paper-cup",
+      "unit_label": "بحسب الطلب",
+      "short_description": "كوب ورقي باللون الأسود مع حافة علوية وقاعدة بيضاء.",
+      "specifications": {
+        "اللون": "أسود بحافة بيضاء",
+        "النوع": "أكواب ورقية"
+      }
+    },
+    {
+      "category": "paper-cups",
+      "file": "WhatsApp Image 2026-12-10 at 1.16.39 AM.jpeg",
+      "key": "SHMRI-PC-BR",
+      "name": "أكواب قهوة ورقية بنية",
+      "slug": "brown-coffee-paper-cups",
+      "unit_label": "بحسب الطلب",
+      "short_description": "أكواب قهوة ورقية باللون البني الداكن مطبوعة برسم كوب القهوة.",
+      "specifications": {
+        "اللون والتصميم": "بني داكن مطبوع برسم القهوة",
+        "النوع": "أكواب قهوة ورقية"
+      }
+    },
+    {
+      "category": "plastic-cups",
+      "file": "WhatsApp Image 2026-12-10 at 1.16.17 AM.jpeg",
+      "key": "SHMRI-PL-WH",
+      "name": "أكواب بلاستيكية بيضاء",
+      "slug": "white-plastic-cups",
+      "unit_label": "بحسب الطلب",
+      "short_description": "أكواب بلاستيكية بيضاء للاستخدامات اليومية والتقديم.",
+      "specifications": {
+        "اللون": "أبيض",
+        "المادة": "بلاستيك"
+      }
+    },
+    {
+      "category": "sauce-containers",
+      "file": "WhatsApp Image 2026-12-10 at 1.20.08 AM.jpeg",
+      "key": "SHMRI-SC-01",
+      "name": "علب صوص بأغطية محكمة",
+      "slug": "sauce-containers-with-lids",
+      "unit_label": "بحسب الطلب",
+      "short_description": "علب صوص مع أغطية متوفرة باللون الشفاف والأسود والأبيض.",
+      "specifications": {
+        "الألوان الظاهرة": "شفاف / أسود / أبيض",
+        "الملحقات": "أغطية مطابقة"
+      }
+    },
+    {
+      "category": "packaging-boxes",
+      "file": "WhatsApp Image 2026-12-10 at 1.20.52 AM.jpeg",
+      "key": "SHMRI-BX-PZ",
+      "name": "علب بيتزا كرتونية حمراء",
+      "slug": "red-printed-pizza-boxes",
+      "unit_label": "بحسب الطلب",
+      "short_description": "كراتين بيتزا مطبوعة باللون الأحمر بأحجام متعددة.",
+      "specifications": {
+        "الشكل": "علب بيتزا كرتونية مطبوعة",
+        "الأحجام": "مقاسات متعددة"
+      }
+    },
+    {
+      "category": "paper-bags",
+      "file": "WhatsApp Image 2026-12-10 at 1.18.01 AM.jpeg",
+      "key": "SHMRI-BG-KR",
+      "name": "أكياس ورقية بنية بمقاسات متعددة",
+      "slug": "kraft-brown-paper-bags",
+      "unit_label": "بحسب الطلب",
+      "short_description": "أكياس ورق كرافت بنية بمقاسات مرقمة متدرجة من رقم 1 إلى رقم 9.",
+      "specifications": {
+        "المقاسات الظاهرة": "رقم 1، 2، 3، 5، 7، 8، 9",
+        "الخامة واللون": "ورق كرافت بني"
+      }
+    },
+    {
+      "category": "paper-and-tissues",
+      "file": "WhatsApp Image 2026-12-10 at 1.24.26 AM.jpeg",
+      "key": "SHMRI-PP-JB",
+      "name": "رول مناديل ورقي كبير",
+      "slug": "large-jumbo-paper-roll",
+      "unit_label": "بحسب الطلب",
+      "short_description": "رول ورق مناديل أبيض بحجم كبير مناسب للمنشآت والمطاعم.",
+      "specifications": {
+        "اللون": "أبيض",
+        "النوع": "رول ورقي كبير"
+      }
+    },
+    {
+      "category": "paper-and-tissues",
+      "file": "WhatsApp Image 2026-12-10 at 1.24.53 AM.jpeg",
+      "key": "SHMRI-PP-RL",
+      "name": "رولات مناديل ورقية بيضاء",
+      "slug": "white-paper-tissue-rolls",
+      "unit_label": "بحسب الطلب",
+      "short_description": "رولات ورق مناديل أسطوانية بيضاء للاستخدام التجاري والمنزلي.",
+      "specifications": {
+        "اللون": "أبيض",
+        "الشكل": "رولات ورقية"
+      }
+    }
+  ]
+}

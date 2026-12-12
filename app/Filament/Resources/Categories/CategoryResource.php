@@ -6,6 +6,7 @@ use App\Filament\Resources\Categories\Pages\CreateCategory;
 use App\Filament\Resources\Categories\Pages\EditCategory;
 use App\Filament\Resources\Categories\Pages\ListCategories;
 use App\Models\Category;
+use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -55,6 +56,12 @@ class CategoryResource extends Resource
             IconColumn::make('is_active')->label('نشط')->boolean(),
         ])->recordActions([
             EditAction::make()->label('تعديل'),
+            Action::make('toggleActive')
+                ->authorize('update')
+                ->label(fn (Category $record): string => $record->is_active ? 'تعطيل' : 'تفعيل')
+                ->icon(fn (Category $record): string => $record->is_active ? 'heroicon-o-eye-slash' : 'heroicon-o-check-circle')
+                ->color(fn (Category $record): string => $record->is_active ? 'gray' : 'success')
+                ->action(fn (Category $record) => $record->update(['is_active' => ! $record->is_active])),
             DeleteAction::make()->label('أرشفة'),
         ])->toolbarActions([
             BulkActionGroup::make([DeleteBulkAction::make()->label('أرشفة المحدد')]),

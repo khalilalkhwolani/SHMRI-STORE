@@ -172,3 +172,30 @@ scheduled in the foundation-gaps phase). Full record:
   enabled in CI once the owner adds the prepared `ci.yml` via the GitHub
   web UI (workflow push is permission-blocked for the app).
 - No merge to `main`, no publishing, no real sales activation.
+
+## Commercial Storefront & UI/UX Finalization (2026-12-12, Implemented/Tested; Activated = nothing)
+- Replaced all placeholder storefront data with the 6 commercial categories
+  and 10 initial product photos imported cleanly into PostgreSQL and
+  `storage/app/public/products/initial/` (`shmri-pc-07`, `shmri-pc-rd`,
+  `shmri-pc-bk`, `shmri-pc-br`, `shmri-pl-wh`, `shmri-sc-01`, `shmri-bx-pz`,
+  `shmri-bg-kr`, `shmri-pp-jb`, `shmri-pp-rl`), while keeping
+  `DemoDataSeeder` and test fixtures isolated for automated tests.
+- Added root-relative `/storage` URL configuration (`config/filesystems.php`)
+  to prevent cross-origin FilePond/image failures between `localhost` and
+  `127.0.0.1`, portable ZIP catalog bundle commands
+  (`shmri:export-catalog` / `shmri:import-catalog`), and authenticated
+  Private Owner Preview (`/owner-preview/enter`, `/owner-preview/exit`)
+  with Filament row/bulk Publish controls.
+- Completed responsive commercial storefront redesign (`StoreLayout`, `Home`,
+  `Products/Index`, `ProductCard`, `StudioShowcase`, `Cart/Checkout/Orders`):
+  single-row balanced sticky header, curved split hero & catalog banners
+  with dedicated studio packaging photography (`/brand/hero-banner-studio.jpg`,
+  `/brand/catalog-banner-studio.jpg`, `/brand/about-banner-studio.jpg`),
+  visual category photo cards, catalog toolbar (count, grid/list toggle, sort),
+  clickable sidebar category filters with counts, and full-width bottom card CTAs.
+- Verified with installed Google Chrome (`320px`, `375px`, `390px`, `430px`,
+  `768px`, `1024px`, `1440px`, `1920px`: zero horizontal overflow, zero
+  console/HTTP errors, 10/10 images loaded `naturalWidth > 0`), Filament
+  product/edit preview verified visually, plus `composer validate`,
+  `vendor/bin/pint --test`, `php artisan test`, `npm run typecheck`,
+  `npm run build`, and `npm run test:e2e`.

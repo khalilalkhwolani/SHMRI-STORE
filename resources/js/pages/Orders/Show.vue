@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import StoreLayout from '../../layouts/StoreLayout.vue';
+import StoreIcon from '../../components/StoreIcon.vue';
 import { formatMoney } from '../../utils/store';
 
 defineOptions({ layout: StoreLayout });
@@ -31,19 +32,35 @@ function cancelOrder() {
         router.post(`/orders/${props.order.reference}/cancel`);
     }
 }
+
 function submitReturn() {
     returnForm.post(`/orders/${props.order.reference}/return`, {
-        onSuccess: () => { showReturn.value = false; },
+        onSuccess: () => {
+            showReturn.value = false;
+        },
     });
 }
 </script>
 
 <template>
     <Head :title="`طلب ${order.reference}`" />
+
+    <section class="page-intro">
+        <div class="container">
+            <div class="breadcrumbs">
+                <Link href="/">الرئيسية</Link>
+                <span>/</span>
+                <Link href="/orders/track">تتبع الطلب</Link>
+                <span>/</span>
+                <bdi dir="ltr">{{ order.reference }}</bdi>
+            </div>
+            <span class="section-kicker">تفاصيل الطلب</span>
+            <h1>طلب <bdi dir="ltr">{{ order.reference }}</bdi></h1>
+        </div>
+    </section>
+
     <section class="section-block">
         <div class="container commerce-narrow">
-            <h1>طلب <bdi dir="ltr">{{ order.reference }}</bdi></h1>
-
             <div v-if="guestTokenOnce" class="commerce-token" role="alert">
                 <p><strong>رمز تتبع طلبك (يُعرض مرة واحدة فقط — احفظه الآن):</strong></p>
                 <code dir="ltr">{{ guestTokenOnce }}</code>
@@ -53,43 +70,74 @@ function submitReturn() {
                 </p>
             </div>
 
-            <dl class="commerce-totals">
-                <div><dt>حالة الطلب</dt><dd>{{ order.statusLabel }}</dd></div>
-                <div><dt>حالة الدفع</dt><dd>{{ order.paymentLabel }}</dd></div>
-                <div><dt>حالة التنفيذ</dt><dd>{{ order.fulfillmentLabel }}</dd></div>
-                <div>
-                    <dt>الاستلام</dt>
-                    <dd>{{ order.fulfillmentMethod === 'delivery' ? `توصيل${order.shippingZone ? ' — ' + order.shippingZone : ''}` : 'استلام من المتجر' }}</dd>
+            <div class="commerce-status-grid">
+                <div class="commerce-status-card">
+                    <small>حالة الطلب</small>
+                    <strong>{{ order.statusLabel }}</strong>
                 </div>
-            </dl>
-
-            <div class="commerce-table-wrap">
-                <table class="commerce-table">
-                    <thead><tr><th>المنتج</th><th>سعر الوحدة</th><th>الكمية</th><th>الإجمالي</th></tr></thead>
-                    <tbody>
-                        <tr v-for="item in order.items" :key="item.sku">
-                            <td>{{ item.name }} <small class="commerce-muted">{{ item.sku }} · {{ item.unitLabel }}</small></td>
-                            <td class="numeric">{{ formatMoney(item.unitPrice) }} ر.س</td>
-                            <td>{{ item.quantity }}</td>
-                            <td class="numeric">{{ formatMoney(item.lineTotal) }} ر.س</td>
-                        </tr>
-                    </tbody>
-                </table>
+                <div class="commerce-status-card">
+                    <small>حالة الدفع</small>
+                    <strong>{{ order.paymentLabel }}</strong>
+                </div>
+                <div class="commerce-status-card">
+                    <small>حالة التنفيذ</small>
+                    <strong>{{ order.fulfillmentLabel }}</strong>
+                </div>
+                <div class="commerce-status-card">
+                    <small>طريقة الاستلام</small>
+                    <strong>{{ order.fulfillmentMethod === 'delivery' ? `توصيل${order.shippingZone ? ' — ' + order.shippingZone : ''}` : 'استلام من المتجر' }}</strong>
+                </div>
             </div>
 
-            <dl class="commerce-totals">
-                <div><dt>المجموع الفرعي</dt><dd class="numeric">{{ formatMoney(order.subtotal) }} ر.س</dd></div>
-                <div><dt>رسوم التوصيل</dt><dd class="numeric">{{ formatMoney(order.shippingFee) }} ر.س</dd></div>
-                <div>
-                    <dt>الضريبة{{ order.taxRatePercent ? ` (${order.taxRatePercent}%)` : '' }}{{ order.pricesIncludeTax ? ' — مشمولة' : '' }}</dt>
-                    <dd class="numeric">{{ formatMoney(order.taxAmount) }} ر.س</dd>
+            <div class="commerce-card">
+                <div class="commerce-table-wrap">
+                    <table class="commerce-table">
+                        <thead>
+                            <tr>
+                                <th>المنتج</th>
+                                <th>سعر الوحدة</th>
+                                <th>الكمية</th>
+                                <th>الإجمالي</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="item in order.items" :key="item.sku">
+                                <td>
+                                    <strong>{{ item.name }}</strong>
+                                    <small class="commerce-muted"><bdi dir="ltr">{{ item.sku }}</bdi> · {{ item.unitLabel }}</small>
+                                </td>
+                                <td class="numeric">{{ formatMoney(item.unitPrice) }} ر.س</td>
+                                <td class="numeric">{{ item.quantity }}</td>
+                                <td class="numeric"><strong>{{ formatMoney(item.lineTotal) }} ر.س</strong></td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
-                <div class="commerce-grand"><dt>الإجمالي</dt><dd class="numeric">{{ formatMoney(order.total) }} ر.س</dd></div>
-            </dl>
+
+                <dl class="commerce-totals">
+                    <div>
+                        <dt>المجموع الفرعي</dt>
+                        <dd class="numeric">{{ formatMoney(order.subtotal) }} ر.س</dd>
+                    </div>
+                    <div>
+                        <dt>رسوم التوصيل</dt>
+                        <dd class="numeric">{{ formatMoney(order.shippingFee) }} ر.س</dd>
+                    </div>
+                    <div>
+                        <dt>الضريبة{{ order.taxRatePercent ? ` (${order.taxRatePercent}%)` : '' }}{{ order.pricesIncludeTax ? ' — مشمولة' : '' }}</dt>
+                        <dd class="numeric">{{ formatMoney(order.taxAmount) }} ر.س</dd>
+                    </div>
+                    <div class="commerce-grand">
+                        <dt>الإجمالي</dt>
+                        <dd class="numeric">{{ formatMoney(order.total) }} ر.س</dd>
+                    </div>
+                </dl>
+            </div>
 
             <div class="commerce-actions">
                 <a :href="`/orders/${order.reference}/invoice`" class="button button-secondary" target="_blank" rel="noopener">
-                    مستند الطلب
+                    <StoreIcon name="printer" :size="16" />
+                    <span>مستند الطلب</span>
                 </a>
                 <button v-if="order.canCancel" type="button" class="button button-secondary" @click="cancelOrder">
                     إلغاء الطلب
@@ -97,10 +145,13 @@ function submitReturn() {
                 <button v-if="order.canRequestReturn" type="button" class="button button-secondary" @click="showReturn = !showReturn">
                     طلب استرجاع
                 </button>
-                <Link href="/products" class="button button-primary">متابعة التسوق</Link>
+                <Link href="/products" class="button button-primary">
+                    <span>متابعة التسوق</span>
+                    <StoreIcon name="arrow-left" :size="16" />
+                </Link>
             </div>
 
-            <form v-if="showReturn" class="commerce-form" @submit.prevent="submitReturn">
+            <form v-if="showReturn" class="commerce-card commerce-form" style="margin-top: 16px;" @submit.prevent="submitReturn">
                 <label>سبب الاسترجاع
                     <textarea v-model="returnForm.reason" required rows="3" />
                     <span v-if="returnForm.errors.reason" class="commerce-error">{{ returnForm.errors.reason }}</span>

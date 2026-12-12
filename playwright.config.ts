@@ -10,6 +10,9 @@ export default defineConfig({
         baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:8000',
         trace: 'retain-on-failure',
         ...devices['Desktop Chrome'],
+        ...(process.env.PLAYWRIGHT_CHROME_PATH
+            ? { launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROME_PATH } }
+            : {}),
     },
     webServer: {
         command: 'php artisan serve --host=127.0.0.1 --port=8000',

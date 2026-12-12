@@ -6,6 +6,7 @@ use App\Http\Controllers\Storefront\FakePaymentController;
 use App\Http\Controllers\Storefront\GuestOrderController;
 use App\Http\Controllers\Storefront\HomeController;
 use App\Http\Controllers\Storefront\InquiryController;
+use App\Http\Controllers\Storefront\OwnerPreviewController;
 use App\Http\Controllers\Storefront\PageController;
 use App\Http\Controllers\Storefront\ProductController;
 use App\Http\Controllers\Storefront\SitemapController;
@@ -40,6 +41,10 @@ Route::get('/orders/{reference}', [GuestOrderController::class, 'show'])->name('
 Route::post('/orders/{reference}/cancel', [GuestOrderController::class, 'cancel'])->middleware('throttle:10,1')->name('orders.cancel');
 Route::post('/orders/{reference}/return', [GuestOrderController::class, 'requestReturn'])->middleware('throttle:10,1')->name('orders.return');
 Route::get('/orders/{reference}/invoice', [GuestOrderController::class, 'invoice'])->name('orders.invoice');
+
+// Private owner/admin catalog preview (authenticated owner/admin only).
+Route::get('/owner-preview/enter', [OwnerPreviewController::class, 'enter'])->name('owner-preview.enter');
+Route::post('/owner-preview/exit', [OwnerPreviewController::class, 'exit'])->name('owner-preview.exit');
 
 // Development-only fake payment (hard-blocked in production).
 Route::get('/payments/fake/{reference}', [FakePaymentController::class, 'show'])->name('payments.fake.show');

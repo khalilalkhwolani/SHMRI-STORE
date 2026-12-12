@@ -174,6 +174,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                         </Link>
                         <span v-else class="category-pill-link">منتجات الشمري</span>
 
+                        <span v-if="product.status === 'draft'" class="product-status-pill">
+                            قيد المراجعة — ظاهر في معاينة المالك فقط
+                        </span>
+
                         <button type="button" class="sku-copy-btn" @click="copySku">
                             <span>SKU: <bdi dir="ltr">{{ product.sku }}</bdi></span>
                             <StoreIcon :name="copiedSku ? 'check' : 'copy'" :size="13" />
@@ -218,8 +222,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                             </label>
                             <button type="button" class="button button-primary" @click="addToCart">أضف إلى السلة</button>
                         </div>
-                        <a v-if="inquiryEnabled" href="#inquiry" class="button button-primary">
+                        <a
+                            v-if="inquiryEnabled && product.status === 'published'"
+                            href="#inquiry"
+                            class="button button-primary"
+                        >
                             <span>اطلب تفاصيل أو عرض سعر</span>
+                            <StoreIcon name="arrow-left" :size="17" />
+                        </a>
+                        <a
+                            v-else-if="product.status === 'draft'"
+                            :href="`/admin/products/${product.id}/edit`"
+                            class="button button-primary"
+                        >
+                            <span>مراجعة ونشر في لوحة التحكم</span>
                             <StoreIcon name="arrow-left" :size="17" />
                         </a>
                     </div>
@@ -236,7 +252,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                 </div>
             </div>
 
-            <section v-if="inquiryEnabled" id="inquiry" class="inquiry-panel">
+            <section v-if="inquiryEnabled && product.status === 'published'" id="inquiry" class="inquiry-panel">
                 <div class="inquiry-panel__copy">
                     <span class="section-kicker">استفسار عن المنتج</span>
                     <h2>هل تحتاج إلى عرض سعر أو تفاصيل إضافية؟</h2>

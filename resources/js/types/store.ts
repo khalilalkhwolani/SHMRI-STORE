@@ -4,7 +4,15 @@ export type Category = {
     slug: string;
     description?: string | null;
     image_path?: string | null;
+    preview_image_url?: string | null;
     products_count?: number;
+};
+
+export type ShowcaseItem = {
+    id: number;
+    name: string;
+    slug: string;
+    image_url: string | null;
 };
 
 export type Banner = {
@@ -78,6 +86,7 @@ export type StoreInfo = {
 
 export type SharedPageProps = {
     appName?: string;
+    ownerPreview?: boolean;
     store?: StoreInfo;
     navCategories?: Array<Pick<Category, 'id' | 'name' | 'slug'>>;
     policyPages?: Array<{ id: number; title: string; slug: string }>;

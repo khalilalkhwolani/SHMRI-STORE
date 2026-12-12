@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import StoreLayout from '../../layouts/StoreLayout.vue';
+import StoreIcon from '../../components/StoreIcon.vue';
 import type { CartData } from '../../types/store';
 import { formatMoney } from '../../utils/store';
 
@@ -46,7 +47,7 @@ const shippingFee = computed(() => {
     if (zone) return Number(zone.fee);
     return Number(props.fulfillment.deliveryFee ?? 0);
 });
-// Display estimate only — the server recomputes and is authoritative.
+
 const estimatedTotal = computed(() => {
     const base = Number(props.quote.subtotal) + shippingFee.value;
     return props.quote.prices_include_tax ? base : base + Number(props.quote.tax_amount);
@@ -59,48 +60,83 @@ function submit() {
 
 <template>
     <Head title="إتمام الشراء" />
+
+    <section class="page-intro">
+        <div class="container">
+            <div class="breadcrumbs">
+                <Link href="/">الرئيسية</Link>
+                <span>/</span>
+                <Link href="/cart">السلة</Link>
+                <span>/</span>
+                <span>إتمام الشراء</span>
+            </div>
+            <span class="section-kicker">طلب سريع بدون حساب</span>
+            <h1>إتمام الشراء كضيف</h1>
+            <p>لا يلزم إنشاء حساب. تُحسب الأسعار والمجاميع النهائية من الخادم فقط.</p>
+        </div>
+    </section>
+
     <section class="section-block">
         <div class="container">
-            <h1>إتمام الشراء كضيف</h1>
-            <p class="commerce-muted">لا يلزم إنشاء حساب. تُحسب الأسعار والمجاميع من الخادم فقط.</p>
-
             <div v-if="cart.has_price_changes" class="commerce-alert" role="alert">
-                <strong>تغيّر سعر بعض المنتجات منذ إضافتها للسلة.</strong>
-                راجع الأسعار الحالية أدناه؛ لن يُؤكَّد الطلب بسعر مختلف دون موافقتك الصريحة.
-                <label class="commerce-check">
-                    <input v-model="form.price_change_acknowledged" type="checkbox">
-                    أوافق على الأسعار المحدثة المعروضة
-                </label>
-                <span v-if="(form.errors as Record<string,string>).price_change" class="commerce-error">{{ (form.errors as Record<string,string>).price_change }}</span>
+                <StoreIcon name="alert-circle" :size="18" />
+                <div>
+                    <strong>تغيّر سعر بعض المنتجات منذ إضافتها للسلة.</strong>
+                    <span> راجع الأسعار الحالية أدناه؛ لن يُؤكَّد الطلب بسعر مختلف دون موافقتك الصريحة.</span>
+                    <label class="commerce-check" style="margin-top: 8px;">
+                        <input v-model="form.price_change_acknowledged" type="checkbox">
+                        أوافق على الأسعار المحدثة المعروضة
+                    </label>
+                    <span v-if="(form.errors as Record<string,string>).price_change" class="commerce-error">
+                        {{ (form.errors as Record<string,string>).price_change }}
+                    </span>
+                </div>
             </div>
 
             <div class="commerce-grid">
-                <form class="commerce-form" @submit.prevent="submit">
-                    <h2>بيانات الضيف</h2>
-                    <label>الاسم الكامل *
-                        <input v-model="form.guest_name" required autocomplete="name">
-                        <span v-if="form.errors.guest_name" class="commerce-error">{{ form.errors.guest_name }}</span>
-                    </label>
-                    <label>رقم الجوال السعودي *
-                        <input v-model="form.guest_phone" required dir="ltr" inputmode="tel" placeholder="05xxxxxxxx" autocomplete="tel">
-                        <span v-if="form.errors.guest_phone" class="commerce-error">{{ form.errors.guest_phone }}</span>
-                    </label>
+                <form class="commerce-card commerce-form" @submit.prevent="submit">
+                    <div class="commerce-section-title">
+                        <StoreIcon name="info" :size="18" />
+                        <h2>بيانات الضيف</h2>
+                    </div>
+
+                    <div class="commerce-form__row">
+                        <label>الاسم الكامل *
+                            <input v-model="form.guest_name" required autocomplete="name">
+                            <span v-if="form.errors.guest_name" class="commerce-error">{{ form.errors.guest_name }}</span>
+                        </label>
+                        <label>رقم الجوال السعودي *
+                            <input v-model="form.guest_phone" required dir="ltr" inputmode="tel" placeholder="05xxxxxxxx" autocomplete="tel">
+                            <span v-if="form.errors.guest_phone" class="commerce-error">{{ form.errors.guest_phone }}</span>
+                        </label>
+                    </div>
+
                     <label>البريد الإلكتروني (اختياري)
                         <input v-model="form.guest_email" type="email" dir="ltr" autocomplete="email">
                         <span v-if="form.errors.guest_email" class="commerce-error">{{ form.errors.guest_email }}</span>
                     </label>
 
-                    <h2>الاستلام / التوصيل</h2>
-                    <label v-if="fulfillment.pickupEnabled" class="commerce-check">
-                        <input v-model="form.fulfillment_method" type="radio" value="pickup"> استلام من المتجر
-                    </label>
-                    <label v-if="fulfillment.deliveryEnabled" class="commerce-check">
-                        <input v-model="form.fulfillment_method" type="radio" value="delivery"> توصيل
-                    </label>
+                    <div class="commerce-section-title">
+                        <StoreIcon name="truck" :size="18" />
+                        <h2>الاستلام والتوصيل</h2>
+                    </div>
+
+                    <div class="commerce-radio-group">
+                        <label v-if="fulfillment.pickupEnabled" class="commerce-radio-card">
+                            <input v-model="form.fulfillment_method" type="radio" value="pickup">
+                            <span>استلام من المتجر</span>
+                        </label>
+                        <label v-if="fulfillment.deliveryEnabled" class="commerce-radio-card">
+                            <input v-model="form.fulfillment_method" type="radio" value="delivery">
+                            <span>توصيل</span>
+                        </label>
+                    </div>
+
                     <p v-if="!fulfillment.pickupEnabled && !fulfillment.deliveryEnabled" class="commerce-error">
                         لم تُهيأ طرق الاستلام/التوصيل بعد من إدارة المتجر.
                     </p>
                     <span v-if="form.errors.fulfillment_method" class="commerce-error">{{ form.errors.fulfillment_method }}</span>
+
                     <template v-if="form.fulfillment_method === 'delivery'">
                         <label v-if="fulfillment.zones.length">منطقة التوصيل *
                             <select v-model="form.shipping_zone" required>
@@ -122,24 +158,34 @@ function submit() {
                             مدة التوصيل المعلنة: {{ fulfillment.deliveryTimeText }}
                         </p>
                     </template>
+
                     <label>ملاحظات (اختياري)
                         <textarea v-model="form.guest_notes" rows="2" />
                     </label>
 
-                    <h2>طريقة الدفع</h2>
+                    <div class="commerce-section-title">
+                        <StoreIcon name="credit-card" :size="18" />
+                        <h2>طريقة الدفع</h2>
+                    </div>
+
                     <p v-if="!paymentMethods.length" class="commerce-error">
                         لا توجد طريقة دفع مفعلة حاليًا من إدارة المتجر.
                     </p>
-                    <label v-for="method in paymentMethods" :key="method.key" class="commerce-check">
-                        <input v-model="form.payment_method" type="radio" :value="method.key">
-                        {{ method.label }}
-                        <span v-if="method.instructions" class="commerce-muted">{{ method.instructions }}</span>
-                    </label>
+
+                    <div class="commerce-radio-group">
+                        <label v-for="method in paymentMethods" :key="method.key" class="commerce-radio-card">
+                            <input v-model="form.payment_method" type="radio" :value="method.key">
+                            <div>
+                                <strong>{{ method.label }}</strong>
+                                <small v-if="method.instructions" class="commerce-muted">{{ method.instructions }}</small>
+                            </div>
+                        </label>
+                    </div>
                     <span v-if="form.errors.payment_method" class="commerce-error">{{ form.errors.payment_method }}</span>
 
                     <label class="commerce-check">
                         <input v-model="form.policy_accepted" type="checkbox" required>
-                        {{ policyText || 'أوافق على سياسات المتجر المنشورة.' }}
+                        <span>{{ policyText || 'أوافق على سياسات المتجر المنشورة.' }}</span>
                     </label>
                     <span v-if="form.errors.policy_accepted" class="commerce-error">{{ form.errors.policy_accepted }}</span>
                     <p class="commerce-muted">
@@ -147,10 +193,12 @@ function submit() {
                     </p>
 
                     <button
-                        type="submit" class="button button-primary"
+                        type="submit"
+                        class="button button-primary"
                         :disabled="form.processing || !paymentMethods.length || cart.has_issues"
                     >
-                        تأكيد الطلب
+                        <span>{{ form.processing ? 'جارٍ تنفيذ الطلب...' : 'تأكيد الطلب' }}</span>
+                        <StoreIcon v-if="!form.processing" name="arrow-left" :size="16" />
                     </button>
                     <span v-if="(form.errors as Record<string,string>).cart" class="commerce-error">{{ (form.errors as Record<string,string>).cart }}</span>
                     <span v-if="(form.errors as Record<string,string>).stock" class="commerce-error">{{ (form.errors as Record<string,string>).stock }}</span>
@@ -160,16 +208,21 @@ function submit() {
                     <h2>مراجعة الطلب</h2>
                     <ul class="commerce-lines">
                         <li v-for="line in cart.lines" :key="line.product_id">
-                            <span>{{ line.name }} × {{ line.quantity }} {{ line.unit_label }}</span>
+                            <div>
+                                <span>{{ line.name }} × {{ line.quantity }} {{ line.unit_label }}</span>
+                                <small v-if="line.price_changed" class="commerce-error">
+                                    كان {{ formatMoney(line.price_at_add ?? 0) }} وأصبح {{ formatMoney(line.unit_price ?? 0) }} ر.س
+                                </small>
+                                <small v-if="line.issue" class="commerce-error">{{ line.issue }}</small>
+                            </div>
                             <strong class="numeric">{{ formatMoney(line.line_total) }} ر.س</strong>
-                            <small v-if="line.price_changed" class="commerce-error">
-                                كان {{ formatMoney(line.price_at_add ?? 0) }} وأصبح {{ formatMoney(line.unit_price ?? 0) }} ر.س
-                            </small>
-                            <small v-if="line.issue" class="commerce-error">{{ line.issue }}</small>
                         </li>
                     </ul>
                     <dl class="commerce-totals">
-                        <div><dt>المجموع الفرعي</dt><dd class="numeric">{{ formatMoney(quote.subtotal) }} ر.س</dd></div>
+                        <div>
+                            <dt>المجموع الفرعي</dt>
+                            <dd class="numeric">{{ formatMoney(quote.subtotal) }} ر.س</dd>
+                        </div>
                         <div>
                             <dt>رسوم التوصيل</dt>
                             <dd class="numeric">{{ formatMoney(shippingFee) }} ر.س</dd>
@@ -187,7 +240,9 @@ function submit() {
                             <dd class="numeric">{{ formatMoney(estimatedTotal) }} ر.س</dd>
                         </div>
                     </dl>
-                    <Link href="/cart">العودة إلى السلة</Link>
+                    <div class="commerce-summary__actions">
+                        <Link href="/cart" class="button button-secondary">العودة إلى السلة</Link>
+                    </div>
                 </aside>
             </div>
         </div>

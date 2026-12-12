@@ -118,6 +118,18 @@ class Product extends Model
             });
     }
 
+    public function scopeVisibleForStorefront(Builder $query, bool $ownerPreview = false): Builder
+    {
+        if (! $ownerPreview) {
+            return $this->scopePublished($query);
+        }
+
+        return $query->whereIn('status', [
+            ProductStatus::Published->value,
+            ProductStatus::Draft->value,
+        ]);
+    }
+
     public function scopeFeatured(Builder $query): Builder
     {
         return $query->where('is_featured', true);

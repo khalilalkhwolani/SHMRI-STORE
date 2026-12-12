@@ -32,9 +32,11 @@ const store = computed<StoreInfo>(() => page.props.store ?? {
     currency: 'SAR',
     mode: 'inquiry',
     salesEnabled: false,
+    inquiryEnabled: true,
     contact: { phone: null, email: null, address: null },
 });
 
+const ownerPreview = computed(() => page.props.ownerPreview === true);
 const navCategories = computed(() => page.props.navCategories ?? []);
 const policyPages = computed(() => page.props.policyPages ?? []);
 const currentUrl = computed(() => page.url.split('?')[0]);
@@ -51,6 +53,10 @@ function clearSearch() {
         router.get('/products', {}, { preserveState: true, replace: true });
     }
 }
+
+function exitOwnerPreview() {
+    router.post('/owner-preview/exit');
+}
 </script>
 
 <template>
@@ -60,10 +66,25 @@ function clearSearch() {
     </Head>
 
     <div class="site-shell" dir="rtl">
+        <div v-if="ownerPreview" class="owner-preview-bar" role="region" aria-label="وضع معاينة المالك">
+            <div class="container owner-preview-bar__inner">
+                <span class="owner-preview-bar__label">
+                    <StoreIcon name="eye" :size="16" />
+                    <span>وضع معاينة المالك الخاصة — يعرض المنتجات قيد المراجعة مع صورها الحقيقية (غير مرئي للزوار)</span>
+                </span>
+                <div class="owner-preview-bar__actions">
+                    <a href="/admin/products" class="owner-preview-bar__btn">إدارة المنتجات</a>
+                    <button type="button" class="owner-preview-bar__btn owner-preview-bar__btn--ghost" @click="exitOwnerPreview">
+                        إنهاء المعاينة
+                    </button>
+                </div>
+            </div>
+        </div>
+
         <div class="top-strip">
             <div class="container top-strip__inner">
                 <span class="top-strip__tagline">
-                    <StoreIcon name="sparkles" :size="14" />
+                    <StoreIcon name="sparkles" :size="13" />
                     <span>منتجات البلاستيك والورقيات ومواد التعبئة والتغليف</span>
                 </span>
                 <span class="top-strip__meta">
@@ -76,8 +97,20 @@ function clearSearch() {
         <header class="site-header">
             <div class="container header-main">
                 <Link href="/" class="brand" aria-label="الشمري للبلاستيك - الرئيسية">
-                    <img src="/brand/al-shamri-logo-v2.svg" alt="مؤسسة سعود الشمري للبلاستيك" width="176" height="89">
+                    <img src="/brand/al-shamri-logo-v2.svg" alt="مؤسسة سعود الشمري للبلاستيك" width="148" height="75">
                 </Link>
+
+                <nav class="main-nav" aria-label="التنقل الرئيسي">
+                    <Link href="/" :class="{ active: currentUrl === '/' }">الرئيسية</Link>
+                    <Link
+                        href="/products"
+                        :class="{ active: currentUrl.startsWith('/products') || currentUrl.startsWith('/categories') }"
+                    >
+                        المنتجات
+                    </Link>
+                    <Link href="/about" :class="{ active: currentUrl === '/about' }">من نحن</Link>
+                    <Link href="/contact" :class="{ active: currentUrl === '/contact' }">تواصل معنا</Link>
+                </nav>
 
                 <form class="header-search" role="search" @submit.prevent="submitSearch">
                     <span class="header-search__icon">
@@ -103,13 +136,15 @@ function clearSearch() {
 
                 <div class="header-actions">
                     <Link v-if="store.salesEnabled" href="/cart" class="header-cta">
+                        <StoreIcon name="cart" :size="16" />
                         <span>السلة<span v-if="page.props.cartCount"> ({{ page.props.cartCount }})</span></span>
                     </Link>
-                    <Link v-if="store.salesEnabled" href="/orders/track" class="header-cta">
+                    <Link v-if="store.salesEnabled" href="/orders/track" class="header-cta header-cta--subtle">
+                        <StoreIcon name="truck" :size="16" />
                         <span>تتبع طلب</span>
                     </Link>
-                    <Link href="/contact" class="header-cta">
-                        <StoreIcon name="message" :size="17" />
+                    <Link v-if="store.inquiryEnabled !== false" href="/contact" class="header-cta">
+                        <StoreIcon name="message" :size="16" />
                         <span>استفسر الآن</span>
                     </Link>
                     <button
@@ -124,39 +159,23 @@ function clearSearch() {
                 </div>
             </div>
 
-            <div class="nav-border">
-                <nav class="container main-nav" aria-label="التنقل الرئيسي">
-                    <Link href="/" :class="{ active: currentUrl === '/' }">الرئيسية</Link>
-                    <Link href="/products" :class="{ active: currentUrl === '/products' }">المنتجات</Link>
-                    <Link
-                        v-for="cat in navCategories"
-                        :key="cat.id"
-                        :href="`/categories/${cat.slug}`"
-                        :class="{ active: currentUrl === `/categories/${cat.slug}` }"
-                    >
-                        {{ cat.name }}
-                    </Link>
-                    <Link href="/about" :class="{ active: currentUrl === '/about' }">من نحن</Link>
-                    <Link href="/contact" :class="{ active: currentUrl === '/contact' }">تواصل معنا</Link>
-                </nav>
-            </div>
-
             <nav v-if="mobileOpen" class="mobile-nav" aria-label="قائمة الجوال">
-                <form class="mobile-search" @submit.prevent="submitSearch">
-                    <input v-model="search" type="search" placeholder="ابحث عن منتج أو رمز..." aria-label="ابحث عن منتج">
-                    <button type="submit">بحث</button>
-                </form>
                 <Link href="/" :class="{ active: currentUrl === '/' }" @click="mobileOpen = false">الرئيسية</Link>
-                <Link href="/products" :class="{ active: currentUrl === '/products' }" @click="mobileOpen = false">المنتجات</Link>
                 <Link
-                    v-for="cat in navCategories"
-                    :key="`m-${cat.id}`"
-                    :href="`/categories/${cat.slug}`"
-                    class="mobile-nav__sub"
+                    href="/products"
+                    :class="{ active: currentUrl.startsWith('/products') || currentUrl.startsWith('/categories') }"
                     @click="mobileOpen = false"
                 >
-                    {{ cat.name }}
+                    المنتجات
                 </Link>
+                <template v-if="store.salesEnabled">
+                    <Link href="/cart" :class="{ active: currentUrl === '/cart' }" @click="mobileOpen = false">
+                        سلة التسوق <span v-if="page.props.cartCount">({{ page.props.cartCount }})</span>
+                    </Link>
+                    <Link href="/orders/track" :class="{ active: currentUrl === '/orders/track' }" @click="mobileOpen = false">
+                        تتبع الطلب
+                    </Link>
+                </template>
                 <Link href="/about" :class="{ active: currentUrl === '/about' }" @click="mobileOpen = false">من نحن</Link>
                 <Link href="/contact" :class="{ active: currentUrl === '/contact' }" @click="mobileOpen = false">تواصل معنا</Link>
             </nav>
@@ -191,11 +210,11 @@ function clearSearch() {
         <footer class="site-footer">
             <div class="container footer-grid">
                 <div class="footer-brand">
-                    <img src="/brand/al-shamri-logo-v2.svg" alt="مؤسسة سعود الشمري للبلاستيك" width="180" height="91">
+                    <img src="/brand/al-shamri-logo-v2.svg" alt="مؤسسة سعود الشمري للبلاستيك" width="164" height="83">
                     <p>متجر متخصص في منتجات البلاستيك والورقيات ومواد التعبئة والتغليف داخل المملكة العربية السعودية.</p>
                     <div class="footer-badges">
                         <span class="footer-pill">العملة: <bdi dir="ltr">{{ store.currency || 'SAR' }}</bdi></span>
-                        <span class="footer-pill">نظام الكتالوج والاستفسار</span>
+                        <span class="footer-pill">{{ store.salesEnabled ? 'طلب وشراء إلكتروني' : 'كتالوج واستفسارات' }}</span>
                     </div>
                 </div>
 
@@ -203,6 +222,7 @@ function clearSearch() {
                     <h3>روابط سريعة</h3>
                     <Link href="/">الرئيسية</Link>
                     <Link href="/products">جميع المنتجات</Link>
+                    <Link v-if="store.salesEnabled" href="/orders/track">تتبع الطلب</Link>
                     <Link href="/about">من نحن</Link>
                     <Link href="/contact">تواصل معنا</Link>
                     <Link v-for="policy in policyPages" :key="`p-${policy.id}`" :href="`/policies/${policy.slug}`">

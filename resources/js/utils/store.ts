@@ -24,7 +24,15 @@ export type IconName =
     | 'phone'
     | 'mail'
     | 'map-pin'
-    | 'shield';
+    | 'shield'
+    | 'cart'
+    | 'truck'
+    | 'eye'
+    | 'credit-card'
+    | 'printer'
+    | 'trash'
+    | 'plus'
+    | 'minus';
 
 export function formatMoney(value: string | number): string {
     const num = Number(value);

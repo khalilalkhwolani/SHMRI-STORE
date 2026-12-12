@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\Category;
 use App\Models\StorePage;
 use App\Services\CartService;
+use App\Services\OwnerPreview;
 use App\Services\StoreSettings;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -22,10 +23,12 @@ class HandleInertiaRequests extends Middleware
     {
         $settings = app(StoreSettings::class);
         $values = $settings->all();
+        $ownerPreview = app(OwnerPreview::class)->isActive($request);
 
         return [
             ...parent::share($request),
             'appName' => config('app.name'),
+            'ownerPreview' => $ownerPreview,
             'store' => [
                 'name' => $values['store_name'],
                 'englishName' => $values['english_name'],
@@ -41,7 +44,7 @@ class HandleInertiaRequests extends Middleware
                 ],
             ],
             'navCategories' => fn () => Category::query()
-                ->active()
+                ->visibleForStorefront($ownerPreview)
                 ->orderBy('sort_order')
                 ->limit(6)
                 ->get(['id', 'name', 'slug']),
