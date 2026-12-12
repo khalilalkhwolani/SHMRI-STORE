@@ -32,9 +32,7 @@ defineOptions({ layout: StoreLayout });
                 <p>
                     تعمل المؤسسة في توريد وتوزيع المنتجات البلاستيكية والورقية ومستلزمات التعبئة والتغليف داخل المملكة العربية السعودية، مع التركيز على وضوح المواصفات والوحدات وتسهيل وصول المنشآت والأعمال إلى المنتج المناسب.
                 </p>
-                <p>
-                    مستلزمات أعمالك، في مكان واحد: تصفح الكتالوج، راجع مواصفات كل منتج ووحدة عرضه، ثم أرسل استفسارك أو أكمل طلبك كضيف دون الحاجة إلى حساب.
-                </p>
+                <p>مستلزمات أعمالك، في مكان واحد: تصفح الكتالوج وأكمل طلبك كضيف دون حساب.</p>
 
                 <div class="about-points">
                     <div class="about-point"><span><StoreIcon name="check" :size="14" /></span> تنظيم واضح حسب الفئة</div>
@@ -70,3 +68,9 @@ defineOptions({ layout: StoreLayout });
         </div>
     </section>
 </template>
+
+<style scoped>
+.prose-card p{color:#43534A}
+.about-point{border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--surface-soft)}
+.about-page__actions .button{min-height:48px}
+</style>

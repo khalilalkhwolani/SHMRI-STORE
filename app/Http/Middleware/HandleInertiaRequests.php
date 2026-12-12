@@ -44,11 +44,27 @@ class HandleInertiaRequests extends Middleware
                     'address' => $values['contact_address'],
                 ],
             ],
-            'navCategories' => fn () => Category::query()
-                ->visibleForStorefront($ownerPreview)
-                ->orderBy('sort_order')
-                ->limit(6)
-                ->get(['id', 'name', 'slug']),
+            // Main categories only, subcategories nested in `children`
+            // (id/name/slug each). The current layout renders the mains
+            // and links to their subtree pages; the design layer can
+            // expand `children` without another backend change. Empty
+            // mains (المنظفات today) are hidden outside owner preview.
+            'navCategories' => fn () => Category::storefrontTree($ownerPreview)
+                ->take(6)
+                ->map(fn (Category $root): array => [
+                    'id' => $root->id,
+                    'name' => $root->name,
+                    'slug' => $root->slug,
+                    'products_count' => $root->products_count,
+                    'children' => $root->children->map(fn (Category $child): array => [
+                        'id' => $child->id,
+                        'parent_id' => $child->parent_id,
+                        'name' => $child->name,
+                        'slug' => $child->slug,
+                        'products_count' => $child->products_count,
+                    ])->values(),
+                ])
+                ->values(),
             'policyPages' => fn () => StorePage::query()
                 ->visibleForStorefront()
                 ->orderBy('sort_order')->orderBy('title')

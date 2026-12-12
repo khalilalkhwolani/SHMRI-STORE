@@ -1,38 +1,65 @@
 {
   "categories": [
     {
+      "name": "البلاستيك",
+      "slug": "plastic",
+      "parent": null,
+      "sort_order": 1,
+      "description": "المنتجات البلاستيكية ومستلزمات التعبئة والتقديم."
+    },
+    {
+      "name": "الورقيات",
+      "slug": "paper",
+      "parent": null,
+      "sort_order": 2,
+      "description": "المنتجات الورقية والكرتونية ومستلزمات التغليف."
+    },
+    {
+      "name": "المنظفات",
+      "slug": "cleaning-supplies",
+      "parent": null,
+      "sort_order": 3,
+      "description": "مواد ومستلزمات التنظيف."
+    },
+    {
       "name": "الأكواب الورقية",
       "slug": "paper-cups",
+      "parent": "paper",
       "sort_order": 1,
       "description": "أكواب ورقية بأحجام وتصاميم متعددة للمشروبات الساخنة والباردة."
     },
     {
       "name": "الأكواب البلاستيكية",
       "slug": "plastic-cups",
+      "parent": "plastic",
       "sort_order": 2,
       "description": "أكواب بلاستيكية عملية للاستخدامات اليومية والتقديم."
     },
     {
       "name": "علب الصوص",
       "slug": "sauce-containers",
+      "parent": "plastic",
       "sort_order": 3,
       "description": "علب صوص بأغطية محكمة بمقاسات وألوان متنوعة."
     },
     {
       "name": "علب التغليف",
       "slug": "packaging-boxes",
+      "parent": "paper",
       "sort_order": 4,
       "description": "كراتين وعلب تغليف للوجبات والمخبوزات والمنتجات."
     },
     {
       "name": "الأكياس الورقية",
       "slug": "paper-bags",
+      "parent": "paper",
       "sort_order": 5,
       "description": "أكياس ورقية بمقاسات مرقمة متعددة لتعبئة الطلبات."
     },
     {
       "name": "الورقيات والمناديل",
       "slug": "paper-and-tissues",
+      "parent": "paper",
       "sort_order": 6,
       "description": "رولات ورقية ومناشف ومناديل للاستخدام التجاري واليومي."
     }

@@ -67,17 +67,17 @@ function addToCart() {
                 <Link :href="`/products/${product.slug}`">{{ product.name }}</Link>
             </h3>
 
-            <p>{{ product.short_description || 'تفاصيل المنتج ومواصفاته متاحة في صفحة المنتج.' }}</p>
             <p v-if="pimSummary" class="product-card__pim">{{ pimSummary }}</p>
+            <p v-else-if="product.short_description" class="product-card__desc">{{ product.short_description }}</p>
 
             <div class="product-card__info-bar">
-                <span class="product-card__unit-pill">{{ product.unit_label }}</span>
-                <strong v-if="product.price_type === 'fixed' && product.price !== null" class="product-card__price numeric">
-                    {{ formatMoney(product.price) }} <small>ر.س / {{ product.price_unit_label || product.unit_label }}</small>
+                <strong v-if="product.price_type === 'fixed' && product.price !== null" class="product-card__price">
+                    <span class="numeric">{{ formatMoney(product.price) }}</span>
+                    <small>ر.س / {{ product.price_unit_label || product.unit_label }}</small>
                 </strong>
-                <span v-else class="product-card__inquiry-tag">
-                    <StoreIcon name="alert-circle" :size="13" />
-                    <span>السعر عند الاستفسار</span>
+                <strong v-else class="product-card__price product-card__price--inquiry">السعر عند الاستفسار</strong>
+                <span v-if="product.unit_label && !product.unit_label.includes('استفسار')" class="product-card__unit-pill">
+                    وحدة البيع: {{ product.unit_label }}
                 </span>
             </div>
 
@@ -87,7 +87,7 @@ function addToCart() {
                     <span>{{ adding ? 'جارٍ الإضافة...' : 'أضف إلى السلة' }}</span>
                 </button>
                 <Link v-else :href="`/products/${product.slug}`" class="product-card__cta">
-                    <span>التفاصيل والاستفسار</span>
+                    <span>عرض التفاصيل</span>
                     <StoreIcon name="arrow-left" :size="15" />
                 </Link>
             </div>

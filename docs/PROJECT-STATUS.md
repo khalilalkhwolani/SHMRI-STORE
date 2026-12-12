@@ -452,3 +452,27 @@ scheduled in the foundation-gaps phase). Full record:
   production sales/payment/shipping stay server-blocked until merchant
   approval, compliance gates and a prepared production environment.
   No merge to `main`, no publishing, no real sales.
+
+## Final Visual Excellence & Commercial UX (2026-12-13, Implemented/Tested)
+- Design review informed by the UI/UX Pro Max skill (official source,
+  reviewed as design reference only; no runtime dependency added):
+  design tokens, 4.5:1 text contrast, visible focus, reduced-motion,
+  responsive checks at 375/768/1024/1440, SVG icons, light transitions.
+- Motion for Vue (motion-v) was evaluated and rejected for bundle cost
+  (~643 kB unpacked plus framer-motion/motion-dom); CSS transitions
+  (160-260ms) + IntersectionObserver reveal are used instead, fully
+  disabled under prefers-reduced-motion. Build: JS 315.81 kB
+  (gzip 97.85), CSS 63.35 kB (gzip 12.66).
+- Category hierarchy (ADR-019): three top-level categories — البلاستيك,
+  الورقيات, المنظفات — with existing categories nested under them, slugs
+  and products preserved, empty المنظفات hidden from listings until its
+  first published product. Deploy step: `php artisan migrate` then
+  `php artisan shmri:organize-categories` (idempotent, create-only).
+- Cart quantity editing fixed (manual non-multiple input corrected to the
+  nearest valid multiple; 44px touch targets; mobile cards), server
+  totals verified. Fake/electronic payment remains hidden from customers
+  and server-blocked; checkout offers cash on delivery + bank transfer.
+- Verification: Pest 155 passed / 2070 assertions, Playwright inquiry
+  smoke 7 passed (3 sales journeys skipped), commercial journeys 3/3
+  with E2E_SALES on the isolated test database, typecheck/build/Pint
+  green, final screenshots inspected (desktop + mobile).

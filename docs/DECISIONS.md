@@ -190,6 +190,41 @@ mandatory regulatory requirements or mandatory security controls.
 - Pending merchant values remain: each area's approved fee and
   announced delivery duration (docs/OWNER-DECISIONS-PENDING.md §2).
 
+## ADR-019: Two-level category hierarchy — البلاستيك، الورقيات، المنظفات
+- Status: Accepted (owner directive 2026-12-13) + Implemented/Tested
+  2026-12-13. Activated = nothing new (production state unchanged).
+- Decision: exactly three main categories — البلاستيك (`plastic`),
+  الورقيات (`paper`), المنظفات (`cleaning-supplies`) — and the
+  existing categories become subcategories: الأكواب البلاستيكية +
+  علب الصوص under البلاستيك; الأكواب الورقية + علب التغليف +
+  الأكياس الورقية + الورقيات والمناديل under الورقيات. Hierarchy is
+  exactly two levels (`categories.parent_id` nullable self-FK,
+  `nullOnDelete`); a subcategory cannot be a parent and a main
+  category with children cannot be demoted. Parent, sort order and
+  activation are managed in Filament.
+- Preservation: no existing slug changes, so every
+  `/categories/{slug}` link keeps working and no redirect is needed.
+  Products, images and data are untouched. A main category page and
+  the `?category=` filter aggregate the whole subtree; deactivating
+  a main category hides its subtree everywhere (pages, products,
+  navigation, filters, sitemap).
+- Empty المنظفات: starts with no products and none are invented. It
+  is hidden from storefront listings (navigation, home, filters,
+  sitemap) while its subtree has no visible products and appears
+  automatically once the first cleaning product is published; its
+  direct page resolves with the honest empty state. The same
+  empty-listing rule applies to any category; owner preview shows
+  the full tree.
+- Seeding: `php artisan shmri:organize-categories` is the explicit,
+  idempotent, create-only organizer (never automatic, not in
+  `DatabaseSeeder`, not in a migration). It creates missing mains
+  and fills an empty `parent_id` on known subcategories (by slug,
+  then Arabic name); owner edits and owner-set parents are never
+  overwritten. The initial-catalog manifest and bundle format v3
+  (`categories[].parent_slug`) carry the hierarchy; v2 bundles still
+  import, and bundle re-import stays create-only unless
+  `--overwrite` syncs the parent as descriptive structure.
+
 ## Configurable without commercial assumption (build now, values later)
 - Payment methods/providers, delivery areas/fees/free-delivery threshold,
   minimum order, reservation expiry, tax display — settings with safe

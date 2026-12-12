@@ -34,7 +34,7 @@ const pimRows = computed(() => [
 const showSku = computed(() => !/^(DRAFT-|DEMO-|PRES-)/.test(props.product.sku));
 const availabilityLabel = computed(() => {
     if (props.product.stock_tracked === false) return 'التوفر والكمية يُؤكدان عند الاستفسار';
-    if ((props.product.available_quantity ?? props.product.stock_quantity) > 0) return 'متوفر حسب الرصيد المسجل';
+    if ((props.product.available_quantity ?? props.product.stock_quantity) > 0) return 'متوفر';
     return props.product.price_type === 'inquiry' ? 'التوفر والكمية يُؤكدان عند الاستفسار' : 'غير متوفر حاليًا';
 });
 const buyQuantity = ref(props.product.minimum_valid_quantity ?? 1);
@@ -224,7 +224,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                         <div class="detail-meta-card">
                             <span class="detail-meta-card__icon"><StoreIcon name="package" :size="18" /></span>
                             <div>
-                                <small>وحدة العرض</small>
+                                <small>وحدة البيع</small>
                                 <b>{{ product.unit_label }}</b>
                             </div>
                         </div>
@@ -243,8 +243,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                                 {{ formatMoney(product.price) }} <small>ر.س / {{ product.price_unit_label || product.unit_label }}</small>
                             </strong>
                             <strong v-else>السعر عند الاستفسار</strong>
-                            <span v-if="canBuy">السعر المعروض هو سعر البيع المعتمد؛ تُراجع الكمية والمخزون عند تأكيد الطلب.</span>
-                            <span v-else>يُؤكَّد السعر النهائي والكمية بعد مراجعة استفسارك من المؤسسة.</span>
+                            <span v-if="canBuy">شاملًا وحدة البيع الموضحة؛ تُؤكَّد الكمية عند إتمام الطلب.</span>
+                            <span v-else>نؤكد لك السعر والكمية بعد استلام استفسارك.</span>
+                            <span class="detail-delivery-note">
+                                <StoreIcon name="truck" :size="15" />
+                                توصيل مجاني للطلبات فوق <b class="numeric">500</b> ر.س في الحمدانية والرحيلي وأبحر والريان
+                            </span>
                         </div>
                         <div v-if="canBuy" class="buy-box">
                             <label>الكمية
@@ -296,8 +300,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                     <p>أرسل بيانات التواصل والكمية المطلوبة وسيتواصل معك فريق المؤسسة.</p>
                     <ul class="inquiry-panel__list">
                         <li><StoreIcon name="check" :size="15" /><span>المنتج المحدد: <strong>{{ product.name }}</strong></span></li>
-                        <li><StoreIcon name="check" :size="15" /><span>وحدة العرض: <strong>{{ product.unit_label }}</strong></span></li>
-                        <li><StoreIcon name="check" :size="15" /><span>لا يلزم وجود حساب عميل لإرسال الاستفسار</span></li>
+                        <li><StoreIcon name="check" :size="15" /><span>وحدة البيع: <strong>{{ product.unit_label }}</strong></span></li>
+                        <li><StoreIcon name="check" :size="15" /><span>بدون حساب — أرسل استفسارك مباشرة</span></li>
                     </ul>
                 </div>
 

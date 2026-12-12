@@ -139,6 +139,34 @@ class ImportCatalogBundle extends Command
                 $categoryMap[$cat['slug']] = $record->id;
             }
 
+            // Second pass: restore the hierarchy (parent_slug, bundle
+            // v3; absent in v2). Create-only by default — an existing
+            // parent set by the owner is never changed; --overwrite
+            // syncs the parent as descriptive structure. A parent that
+            // is missing from the bundle or is itself a subcategory is
+            // skipped, leaving the category at root level.
+            foreach ($manifest['categories'] ?? [] as $cat) {
+                $parentSlug = $cat['parent_slug'] ?? null;
+                if (! is_string($parentSlug) || $parentSlug === '' || $parentSlug === $cat['slug']) {
+                    continue;
+                }
+                $parentId = $categoryMap[$parentSlug] ?? null;
+                if ($parentId === null) {
+                    continue;
+                }
+                $record = Category::query()->find($categoryMap[$cat['slug']]);
+                $parent = Category::query()->find($parentId);
+                if ($record === null || $parent === null || $parent->parent_id !== null
+                    || $record->children()->exists()) {
+                    continue;
+                }
+                if ($record->parent_id === null || $overwrite) {
+                    if ((int) $record->parent_id !== (int) $parentId) {
+                        $record->update(['parent_id' => $parentId]);
+                    }
+                }
+            }
+
             foreach ($manifest['products'] as $item) {
                 if (! empty($item['image_path']) && ! $disk->exists($item['image_path'])) {
                     throw new \RuntimeException('ملف الصورة مفقود بعد الاستخراج: '.$item['image_path']);

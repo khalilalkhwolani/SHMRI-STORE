@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { Head, Link } from '@inertiajs/vue3';
 import StoreLayout from '../layouts/StoreLayout.vue';
 import ProductCard from '../components/ProductCard.vue';
@@ -22,7 +23,15 @@ const props = defineProps<{
 // active hero banner exists, the approved default headline is shown.
 const heroTitle = () => props.heroBanner?.title || 'مستلزمات أعمالك، في مكان واحد';
 const heroSubtitle = () => props.heroBanner?.subtitle
-    || 'توريد وتوزيع المنتجات البلاستيكية والورقية ومستلزمات التعبئة والتغليف، بمواصفات ووحدات واضحة لكل منتج.';
+    || 'بلاستيك وورقيات ومستلزمات تغليف للمنشآت والأعمال، بمواصفات ووحدات بيع واضحة.';
+
+// Main categories only when the backend supplies a hierarchy; flat data shows as-is.
+type HomeCategory = Category & { parent_id?: number | null };
+const mainCategories = computed<HomeCategory[]>(() => {
+    const all = props.categories as HomeCategory[];
+    const mains = all.filter((c) => !c.parent_id);
+    return mains.length ? mains : all;
+});
 const heroLink = () => props.heroBanner?.link_url || '/products';
 const heroButton = () => props.heroBanner?.button_label || 'تصفح المنتجات';
 </script>
@@ -46,11 +55,16 @@ const heroButton = () => props.heroBanner?.button_label || 'تصفح المنت�
                             <StoreIcon name="package" :size="17" />
                             <span>{{ heroButton() }}</span>
                         </Link>
-                        <Link href="/contact" class="button button-light">
+                        <Link href="/contact" class="button button-hero-ghost">
                             <StoreIcon name="message" :size="17" />
-                            <span>تواصل معنا</span>
+                            <span>طلب عرض سعر</span>
                         </Link>
                     </div>
+                    <ul class="hero-points">
+                        <li><StoreIcon name="truck" :size="15" /> توصيل مجاني فوق <b class="numeric">500</b> ر.س</li>
+                        <li><StoreIcon name="map-pin" :size="15" /> الحمدانية · الرحيلي · أبحر · الريان</li>
+                        <li><StoreIcon name="check-circle" :size="15" /> طلب بدون حساب</li>
+                    </ul>
                 </div>
                 <svg class="hero-banner__curve" viewBox="0 0 120 400" preserveAspectRatio="none" aria-hidden="true">
                     <path d="M120 0 H74 C22 128 6 264 0 400 H120 Z" fill="#4ADE80" opacity="0.72" />
@@ -74,31 +88,31 @@ const heroButton = () => props.heroBanner?.button_label || 'تصفح المنت�
     <section class="benefit-row" aria-label="مميزات المتجر">
         <div class="container benefits benefits--4">
             <div class="benefit-item">
-                <span class="benefit-icon"><StoreIcon name="package" :size="20" /></span>
+                <span class="benefit-icon"><StoreIcon name="truck" :size="20" /></span>
                 <div>
-                    <b>تشكيلة واسعة من المنتجات</b>
-                    <small>البلاستيك والورقيات والتغليف</small>
+                    <b>توصيل مجاني فوق <span class="numeric">500</span> ر.س</b>
+                    <small>الحمدانية · الرحيلي · أبحر · الريان</small>
                 </div>
             </div>
             <div class="benefit-item">
-                <span class="benefit-icon"><StoreIcon name="search" :size="20" /></span>
+                <span class="benefit-icon"><StoreIcon name="package" :size="20" /></span>
                 <div>
-                    <b>بحث وتصفية سريعة</b>
-                    <small>بالاسم أو التصنيف أو رمز المنتج</small>
+                    <b>توريد للمنشآت والأعمال</b>
+                    <small>بلاستيك وورقيات وتغليف</small>
                 </div>
             </div>
             <div class="benefit-item">
                 <span class="benefit-icon"><StoreIcon name="file-text" :size="20" /></span>
                 <div>
                     <b>مواصفات ووحدات واضحة</b>
-                    <small>تفاصيل دقيقة لكل منتج</small>
+                    <small>المقاس والعبوة ووحدة البيع</small>
                 </div>
             </div>
             <div class="benefit-item">
                 <span class="benefit-icon"><StoreIcon name="message" :size="20" /></span>
                 <div>
-                    <b>استفسارات وعروض أسعار</b>
-                    <small>تواصل مباشر مع فريق المؤسسة</small>
+                    <b>عروض أسعار</b>
+                    <small>استفسر عن أي منتج مباشرة</small>
                 </div>
             </div>
         </div>
@@ -127,7 +141,7 @@ const heroButton = () => props.heroBanner?.button_label || 'تصفح المنت�
         </div>
     </section>
 
-    <section v-if="categories.length" class="section-block section-compact">
+    <section v-if="mainCategories.length" class="section-block section-compact reveal">
         <div class="container">
             <div class="section-heading">
                 <div>
@@ -135,14 +149,14 @@ const heroButton = () => props.heroBanner?.button_label || 'تصفح المنت�
                     <h2>التصنيفات الرئيسية</h2>
                 </div>
                 <Link href="/products" class="text-link">
-                    <span>عرض جميع المنتجات</span>
+                    <span>جميع المنتجات</span>
                     <StoreIcon name="arrow-left" :size="16" />
                 </Link>
             </div>
 
             <div class="category-photo-grid">
                 <Link
-                    v-for="category in categories"
+                    v-for="category in mainCategories"
                     :key="category.id"
                     :href="`/categories/${category.slug}`"
                     class="category-photo-card"
@@ -160,8 +174,10 @@ const heroButton = () => props.heroBanner?.button_label || 'تصفح المنت�
                     </div>
                     <div class="category-photo-card__footer">
                         <b>{{ category.name }}</b>
-                        <span v-if="typeof category.products_count === 'number'" class="category-photo-card__count">
-                            {{ category.products_count }} منتج
+                        <span v-if="category.description" class="category-photo-card__desc">{{ category.description }}</span>
+                        <span class="category-photo-card__meta">
+                            <span v-if="typeof category.products_count === 'number'">{{ category.products_count }} منتج</span>
+                            <span class="category-photo-card__go">تصفح <StoreIcon name="arrow-left" :size="13" /></span>
                         </span>
                     </div>
                 </Link>
@@ -169,7 +185,7 @@ const heroButton = () => props.heroBanner?.button_label || 'تصفح المنت�
         </div>
     </section>
 
-    <section v-if="featuredProducts.length" class="section-block section-tinted">
+    <section v-if="featuredProducts.length" class="section-block section-tinted reveal">
         <div class="container">
             <div class="section-heading">
                 <div>
@@ -187,7 +203,7 @@ const heroButton = () => props.heroBanner?.button_label || 'تصفح المنت�
         </div>
     </section>
 
-    <section v-if="latestProducts.length" :class="['section-block', { 'section-tinted': !featuredProducts.length }]">
+    <section v-if="latestProducts.length" :class="['section-block reveal', { 'section-tinted': !featuredProducts.length }]">
         <div class="container">
             <div class="section-heading">
                 <div>
@@ -195,7 +211,7 @@ const heroButton = () => props.heroBanner?.button_label || 'تصفح المنت�
                     <h2>أحدث المنتجات</h2>
                 </div>
                 <Link href="/products" class="text-link">
-                    <span>تصفح الكتالوج كاملًا</span>
+                    <span>جميع المنتجات</span>
                     <StoreIcon name="arrow-left" :size="16" />
                 </Link>
             </div>
@@ -250,16 +266,16 @@ const heroButton = () => props.heroBanner?.button_label || 'تصفح المنت�
                 <StudioShowcase variant="about" />
             </div>
             <div class="about-preview__copy">
-                <span class="section-kicker">عن الشمري للبلاستيك</span>
-                <h2>مستلزمات أعمالك تبدأ من اختيار المنتج المناسب.</h2>
+                <span class="section-kicker">عن المؤسسة</span>
+                <h2>شريكك في مستلزمات البلاستيك والتغليف.</h2>
                 <p>
-                    مؤسسة سعود الشمري للبلاستيك تعمل في توريد وتوزيع المنتجات البلاستيكية والورقية ومستلزمات التعبئة والتغليف. صُمم المتجر لتسهيل تصفح الفئات ومعرفة مواصفات المنتجات والتواصل المباشر مع الفريق.
+                    مؤسسة سعود الشمري للبلاستيك — توريد وتوزيع للمنشآت والأعمال، بمنتجات موثقة الصور والمواصفات ووحدات بيع واضحة.
                 </p>
                 <div class="about-points">
-                    <div class="about-point"><span><StoreIcon name="check" :size="14" /></span> تصنيفات واضحة</div>
-                    <div class="about-point"><span><StoreIcon name="check" :size="14" /></span> مواصفات منظمة</div>
-                    <div class="about-point"><span><StoreIcon name="check" :size="14" /></span> توريد وتوزيع للمنشآت والأعمال</div>
-                    <div class="about-point"><span><StoreIcon name="check" :size="14" /></span> استفسار وطلب بدون حساب</div>
+                    <div class="about-point"><span><StoreIcon name="check" :size="14" /></span> صور ومواصفات حقيقية</div>
+                    <div class="about-point"><span><StoreIcon name="check" :size="14" /></span> وحدات بيع واضحة</div>
+                    <div class="about-point"><span><StoreIcon name="check" :size="14" /></span> توريد للمنشآت والأعمال</div>
+                    <div class="about-point"><span><StoreIcon name="check" :size="14" /></span> طلب بدون حساب</div>
                 </div>
                 <div class="about-preview__cta">
                     <Link href="/about" class="text-link">
@@ -271,17 +287,27 @@ const heroButton = () => props.heroBanner?.button_label || 'تصفح المنت�
         </div>
     </section>
 
-    <section class="contact-band">
+    <section class="contact-band reveal">
         <div class="container contact-band__inner">
             <div>
-                <span class="section-kicker">هل تبحث عن منتج معين؟</span>
-                <h2>نساعدك في الوصول إلى تفاصيل المنتج المناسب.</h2>
-                <p>أرسل استفسارك بالكمية أو المواصفة المطلوبة وسيتولى فريق المؤسسة مراجعته.</p>
+                <span class="section-kicker section-kicker--light">التوصيل</span>
+                <h2>توصيل مجاني للطلبات فوق <span class="numeric">500</span> ر.س</h2>
+                <ul class="delivery-areas">
+                    <li><StoreIcon name="map-pin" :size="14" /> الحمدانية</li>
+                    <li><StoreIcon name="map-pin" :size="14" /> الرحيلي</li>
+                    <li><StoreIcon name="map-pin" :size="14" /> أبحر</li>
+                    <li><StoreIcon name="map-pin" :size="14" /> الريان</li>
+                </ul>
             </div>
-            <Link href="/contact" class="button button-light">
-                <span>تواصل معنا</span>
-                <StoreIcon name="arrow-left" :size="17" />
-            </Link>
+            <div class="contact-band__actions">
+                <Link href="/products" class="button button-light">
+                    <span>تصفح المنتجات</span>
+                    <StoreIcon name="arrow-left" :size="17" />
+                </Link>
+                <Link href="/contact" class="button button-hero-ghost">
+                    <span>طلب عرض سعر</span>
+                </Link>
+            </div>
         </div>
     </section>
 </template>

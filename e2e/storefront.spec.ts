@@ -10,7 +10,7 @@ test('homepage is Arabic RTL and exposes primary navigation', async ({ page }) =
 test('product catalog route loads with search and filters', async ({ page }) => {
     await page.goto('/products');
     await expect(page.getByRole('heading', { name: 'جميع المنتجات' })).toBeVisible();
-    await expect(page.getByPlaceholder('اسم المنتج أو رمز المنتج')).toBeVisible();
+    await expect(page.getByPlaceholder('اسم المنتج أو رمزه...')).toBeVisible();
 });
 
 test('catalog search submits server-side filters', async ({ page }) => {
@@ -113,8 +113,12 @@ test('guest can buy with bank transfer and track the order (dev sales only)', as
     await page.getByRole('button', { name: 'إنقاص' }).click();
     await expect(page.getByLabel('الكمية')).toHaveValue('2');
     await expect(page.getByRole('button', { name: 'إنقاص' })).toBeDisabled();
-    await page.getByRole('button', { name: 'زيادة' }).click();
+    // Manual entry snaps up to a valid multiple instead of failing silently:
+    // typing 3 (multiple is 2) becomes 4 and the server subtotal follows.
+    await page.getByLabel('الكمية').fill('3');
+    await page.getByLabel('الكمية').press('Tab');
     await expect(page.getByLabel('الكمية')).toHaveValue('4');
+    await expect(page.getByText('100.00 ر.س').first()).toBeVisible();
 
     await page.getByRole('link', { name: 'إتمام الشراء كضيف' }).click();
     await expect(page.getByRole('heading', { name: 'إتمام الشراء كضيف' })).toBeVisible();
@@ -163,7 +167,7 @@ test('guest can order with delivery and cash on delivery (dev sales only)', asyn
     await page.getByLabel(/رقم الجوال/).fill('0501234567');
     await page.getByLabel('توصيل', { exact: true }).check();
     // Server quote: subtotal 50.00 + delivery zone fee 15.00 = 65.00.
-    await page.getByLabel(/منطقة التوصيل/).selectOption('داخل المدينة');
+    await page.getByLabel(/داخل المدينة/).check();
     await page.getByLabel(/العنوان/).fill('حي النرجس، شارع الأمير محمد');
     await expect(page.getByText('65.00 ر.س')).toBeVisible();
     await page.getByLabel(/الدفع عند الاستلام/).check();
@@ -185,7 +189,7 @@ test('other delivery area shows coming soon and blocks delivery completion (dev 
     await expect(page.getByRole('heading', { name: 'إتمام الشراء كضيف' })).toBeVisible();
 
     await page.getByLabel('توصيل', { exact: true }).check();
-    await page.getByLabel(/منطقة التوصيل/).selectOption('__other_area__');
+    await page.getByLabel(/منطقة أخرى/).check();
     await expect(page.getByText(/التوصيل إلى منطقتك قريباً ستكون متاحة/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'تأكيد الطلب' })).toBeDisabled();
 

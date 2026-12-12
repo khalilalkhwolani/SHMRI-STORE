@@ -42,10 +42,22 @@ class ExportCatalogBundle extends Command
         $missing = [];
         $mediaFiles = [];
 
-        $categories = Category::query()->merchant()
+        // Hierarchy travels as parent_slug (null for a main category)
+        // so a bundle restores the tree on the target environment.
+        $categoryRows = Category::query()->merchant()
             ->orderBy('sort_order')
-            ->get(['name', 'slug', 'description', 'sort_order', 'is_active'])
-            ->toArray();
+            ->get(['id', 'parent_id', 'name', 'slug', 'description', 'sort_order', 'is_active']);
+        $slugById = $categoryRows->pluck('slug', 'id');
+        $categories = $categoryRows
+            ->map(fn (Category $category): array => [
+                'name' => $category->name,
+                'slug' => $category->slug,
+                'parent_slug' => $category->parent_id !== null ? ($slugById[$category->parent_id] ?? null) : null,
+                'description' => $category->description,
+                'sort_order' => $category->sort_order,
+                'is_active' => (bool) $category->is_active,
+            ])
+            ->all();
 
         $products = Product::query()->merchant()
             ->with(['category:id,slug', 'images' => fn ($q) => $q->orderBy('sort_order')])
@@ -123,7 +135,9 @@ class ExportCatalogBundle extends Command
         }
 
         $manifest = [
-            'format_version' => 2,
+            // v3 adds categories[].parent_slug (hierarchy, ADR-019);
+            // the importer still accepts v2 bundles without it.
+            'format_version' => 3,
             'exported_at' => now()->toIso8601String(),
             'categories' => $categories,
             'products' => $products,

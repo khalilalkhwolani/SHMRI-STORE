@@ -40,7 +40,17 @@ const store = computed<StoreInfo>(() => page.props.store ?? {
 });
 
 const ownerPreview = computed(() => page.props.ownerPreview === true);
-const navCategories = computed(() => page.props.navCategories ?? []);
+
+// Category hierarchy (main categories such as البلاستيك / الورقيات / المنظفات)
+// is supplied by the backend when available. Until then every nav category is
+// treated as a main category, so navigation never breaks on flat data.
+type NavCategory = { id: number; name: string; slug: string; parent_id?: number | null };
+const navCategories = computed<NavCategory[]>(() => (page.props.navCategories ?? []) as NavCategory[]);
+const mainCategories = computed(() => {
+    const mains = navCategories.value.filter((c) => !c.parent_id);
+    return (mains.length ? mains : navCategories.value).slice(0, 5);
+});
+const extraCategories = computed(() => navCategories.value.filter((c) => !mainCategories.value.includes(c)));
 const policyPages = computed(() => page.props.policyPages ?? []);
 const currentUrl = computed(() => page.url.split('?')[0]);
 
@@ -68,11 +78,27 @@ function handleDocumentClick(event: MouseEvent) {
     }
 }
 
-onMounted(() => document.addEventListener('click', handleDocumentClick));
-onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick));
+let revealObserver: IntersectionObserver | null = null;
+function observeReveals() {
+    const els = document.querySelectorAll<HTMLElement>('.reveal:not(.is-visible)');
+    if (!els.length) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) {
+        els.forEach((el) => el.classList.add('is-visible'));
+        return;
+    }
+    revealObserver ??= new IntersectionObserver((entries) => {
+        entries.forEach((e) => {
+            if (e.isIntersecting) { e.target.classList.add('is-visible'); revealObserver?.unobserve(e.target); }
+        });
+    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+    els.forEach((el) => revealObserver?.observe(el));
+}
+onMounted(() => { document.addEventListener('click', handleDocumentClick); observeReveals(); });
+onBeforeUnmount(() => { document.removeEventListener('click', handleDocumentClick); revealObserver?.disconnect(); });
 watch(() => page.url, () => {
     categoriesMenuOpen.value = false;
     mobileOpen.value = false;
+    requestAnimationFrame(observeReveals);
 });
 </script>
 
@@ -101,14 +127,12 @@ watch(() => page.url, () => {
 
         <div class="top-strip">
             <div class="container top-strip__inner">
-                <span class="top-strip__tagline">
-                    <StoreIcon name="sparkles" :size="13" />
-                    <span>توريد وتوزيع المنتجات البلاستيكية والورقية ومستلزمات التعبئة والتغليف</span>
-                </span>
-                <span class="top-strip__meta">
-                    <span class="top-strip__market">المملكة العربية السعودية · الأسعار بالريال السعودي</span>
-                    <span class="top-strip__english" dir="ltr">AL SHAMRI PLASTIC</span>
-                </span>
+                <Link href="/delivery-areas" class="top-strip__offer">
+                    <StoreIcon name="truck" :size="15" />
+                    <span><b>توصيل مجاني</b> للطلبات فوق <b class="numeric">500</b> ر.س</span>
+                    <span class="top-strip__areas">الحمدانية · الرحيلي · أبحر · الريان</span>
+                </Link>
+                <span class="top-strip__meta">توريد وتوزيع للمنشآت والأعمال</span>
             </div>
         </div>
 
@@ -125,7 +149,7 @@ watch(() => page.url, () => {
                     <input
                         v-model="search"
                         type="search"
-                        placeholder="ابحث باسم المنتج أو التصنيف أو رمز المنتج..."
+                        placeholder="ابحث عن منتج..."
                         aria-label="ابحث عن منتج"
                     >
                     <button
@@ -155,6 +179,10 @@ watch(() => page.url, () => {
                         <StoreIcon name="truck" :size="16" />
                         <span>تتبع طلب</span>
                     </Link>
+                    <Link href="/cart" class="mobile-cart-button" aria-label="سلة التسوق">
+                        <StoreIcon name="cart" :size="20" />
+                        <span v-if="page.props.cartCount" class="header-cart-badge numeric">{{ page.props.cartCount }}</span>
+                    </Link>
                     <button
                         class="mobile-menu-button"
                         type="button"
@@ -176,21 +204,30 @@ watch(() => page.url, () => {
                     >
                         المنتجات
                     </Link>
-                    <div v-if="navCategories.length" ref="categoriesDropdownRef" class="nav-dropdown">
+                    <Link
+                        v-for="cat in mainCategories"
+                        :key="`nav-${cat.id}`"
+                        :href="`/categories/${cat.slug}`"
+                        :class="{ active: currentUrl === `/categories/${cat.slug}` }"
+                    >
+                        {{ cat.name }}
+                    </Link>
+                    <div v-if="extraCategories.length" ref="categoriesDropdownRef" class="nav-dropdown">
                         <button
                             type="button"
-                            :class="['nav-dropdown__trigger', { active: currentUrl.startsWith('/categories'), 'is-open': categoriesMenuOpen }]"
+                            :class="['nav-dropdown__trigger', { 'is-open': categoriesMenuOpen }]"
                             :aria-expanded="categoriesMenuOpen"
+                            aria-haspopup="true"
                             @click.stop="categoriesMenuOpen = !categoriesMenuOpen"
                         >
-                            <span>التصنيفات</span>
+                            <span>المزيد</span>
                             <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                                 <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
                             </svg>
                         </button>
                         <div v-if="categoriesMenuOpen" class="nav-dropdown__menu" role="menu">
                             <Link
-                                v-for="cat in navCategories"
+                                v-for="cat in extraCategories"
                                 :key="cat.id"
                                 :href="`/categories/${cat.slug}`"
                                 class="nav-dropdown__item"
@@ -217,6 +254,18 @@ watch(() => page.url, () => {
                 >
                     المنتجات
                 </Link>
+                <template v-if="mainCategories.length">
+                    <span class="mobile-nav__label">التصنيفات</span>
+                    <Link
+                        v-for="cat in mainCategories"
+                        :key="`m-${cat.id}`"
+                        :href="`/categories/${cat.slug}`"
+                        :class="{ active: currentUrl === `/categories/${cat.slug}` }"
+                        @click="mobileOpen = false"
+                    >
+                        {{ cat.name }}
+                    </Link>
+                </template>
                 <Link href="/cart" :class="{ active: currentUrl === '/cart' }" @click="mobileOpen = false">
                     سلة التسوق <span v-if="page.props.cartCount">({{ page.props.cartCount }})</span>
                 </Link>
@@ -259,11 +308,11 @@ watch(() => page.url, () => {
             <div class="container footer-grid">
                 <div class="footer-brand">
                     <img src="/brand/al-shamri-logo-v2.svg" alt="مؤسسة سعود الشمري للبلاستيك" width="164" height="83">
-                    <p>مؤسسة سعود الشمري للبلاستيك — توريد وتوزيع المنتجات البلاستيكية والورقية ومستلزمات التعبئة والتغليف داخل المملكة العربية السعودية.</p>
-                    <div class="footer-badges">
-                        <span class="footer-pill">الأسعار بالريال السعودي (ر.س)</span>
-                        <span class="footer-pill">{{ store.salesEnabled ? 'طلب وشراء إلكتروني' : 'كتالوج واستفسارات' }}</span>
-                    </div>
+                    <p>توريد وتوزيع المنتجات البلاستيكية والورقية ومستلزمات التغليف للمنشآت والأعمال.</p>
+                    <Link href="/delivery-areas" class="footer-delivery">
+                        <StoreIcon name="truck" :size="16" />
+                        <span>توصيل مجاني للطلبات فوق <b class="numeric">500</b> ر.س في الحمدانية والرحيلي وأبحر والريان</span>
+                    </Link>
                 </div>
 
                 <div class="footer-col">
@@ -315,7 +364,7 @@ watch(() => page.url, () => {
                         v-if="!store.contact?.phone && !store.contact?.email && !store.contact?.address"
                         class="footer-muted"
                     >
-                        للاستفسار وطلبات عروض الأسعار، <Link href="/contact">أرسل رسالتك من صفحة التواصل</Link> وسيرد عليك فريق المؤسسة.
+                        للاستفسار وعروض الأسعار <Link href="/contact">راسلنا من صفحة التواصل</Link>.
                     </p>
                 </div>
             </div>

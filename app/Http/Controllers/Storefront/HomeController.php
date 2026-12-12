@@ -18,18 +18,21 @@ class HomeController
         $ownerPreview = app(OwnerPreview::class)->isActive($request);
         $disk = Storage::disk('public');
 
-        $categories = Category::query()
-            ->visibleForStorefront($ownerPreview)
-            ->withCount(['products' => fn ($query) => $query->visibleForStorefront($ownerPreview)])
-            ->orderBy('sort_order')
-            ->limit(8)
-            ->get();
+        // Main categories only (البلاستيك، الورقيات، المنظفات) with
+        // subcategories nested in `children` and subtree product
+        // counts; empty mains stay hidden until they have products.
+        $categories = Category::storefrontTree($ownerPreview)->take(8);
 
-        // Pick one representative visible product image per category without N+1 queries.
+        // Pick one representative visible product image per main
+        // category (from anywhere in its subtree) without N+1 queries.
+        $subtreeIds = $categories->flatMap(
+            fn (Category $category) => [$category->id, ...$category->children->pluck('id')]
+        )->all();
+
         $previewPaths = Product::query()
             ->visibleForStorefront($ownerPreview)
             ->whereNotNull('image_path')
-            ->whereIn('category_id', $categories->pluck('id'))
+            ->whereIn('category_id', $subtreeIds)
             ->orderByDesc('is_featured')
             ->orderBy('id')
             ->get(['category_id', 'image_path'])
@@ -38,6 +41,14 @@ class HomeController
 
         $categories->each(function (Category $category) use ($previewPaths, $disk): void {
             $path = $previewPaths->get($category->id);
+            if ($path === null) {
+                foreach ($category->children as $child) {
+                    $path = $previewPaths->get($child->id);
+                    if ($path !== null) {
+                        break;
+                    }
+                }
+            }
             $category->setAttribute('preview_image_url', $path ? $disk->url($path) : null);
         });
 

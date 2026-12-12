@@ -33,6 +33,9 @@ const props = defineProps<{
     idempotencyKey: string;
 }>();
 
+const visiblePaymentMethods = computed(() => props.paymentMethods
+    .filter((method) => method.key === 'cash_on_delivery' || method.key === 'bank_transfer'));
+
 const form = useForm({
     guest_name: '',
     guest_phone: '',
@@ -42,7 +45,7 @@ const form = useForm({
     guest_notes: '',
     fulfillment_method: props.fulfillment.pickupEnabled ? 'pickup' : 'delivery',
     shipping_zone: '',
-    payment_method: props.paymentMethods[0]?.key ?? '',
+    payment_method: props.paymentMethods.find((m) => m.key === 'cash_on_delivery' || m.key === 'bank_transfer')?.key ?? '',
     policy_accepted: false,
     price_change_acknowledged: false,
     idempotency_key: props.idempotencyKey,
@@ -102,6 +105,19 @@ const selectedZone = computed(() => props.fulfillment.zones
 const feePendingSelected = computed(() => form.fulfillment_method === 'delivery'
     && selectedZone.value !== null && !selectedZone.value.checkout_available);
 
+const freeDeliveryProgress = computed(() => {
+    if (!props.fulfillment.freeDeliveryEnabled || !props.fulfillment.freeDeliveryThreshold) return null;
+    const threshold = Number(props.fulfillment.freeDeliveryThreshold);
+    const subtotal = Number(quote.value.subtotal);
+    if (!threshold || Number.isNaN(subtotal)) return null;
+    return {
+        threshold,
+        reached: subtotal > threshold,
+        remaining: Math.max(0, threshold - subtotal),
+        percent: Math.min(100, Math.round((subtotal / threshold) * 100)),
+    };
+});
+
 function submit() {
     if (quoteLoading.value || quoteError.value || needsZone.value || shippingUnavailable.value
         || otherAreaSelected.value || feePendingSelected.value) return;
@@ -123,7 +139,7 @@ function submit() {
             </div>
             <span class="section-kicker">طلب سريع بدون حساب</span>
             <h1>إتمام الشراء كضيف</h1>
-            <p>لا يلزم إنشاء حساب. راجع بياناتك والمجاميع المعروضة ثم أكّد الطلب.</p>
+            <p>راجع بياناتك والمجاميع ثم أكّد الطلب.</p>
         </div>
     </section>
 
@@ -189,32 +205,38 @@ function submit() {
                     <span v-if="form.errors.fulfillment_method" class="commerce-error">{{ form.errors.fulfillment_method }}</span>
 
                     <template v-if="form.fulfillment_method === 'delivery'">
-                        <label v-if="fulfillment.zones.length">منطقة التوصيل *
-                            <select v-model="form.shipping_zone" required>
-                                <option value="" disabled>اختر المنطقة</option>
-                                <option v-for="zone in fulfillment.zones" :key="zone.name" :value="zone.name">
-                                    {{ zone.name }}<template v-if="zone.checkout_available && zone.fee"> — {{ formatMoney(zone.fee) }} ر.س</template><template v-else> — رسم التوصيل لم يُعتمد بعد</template><template v-if="zone.delivery_time_text"> · {{ zone.delivery_time_text }}</template>
-                                </option>
-                                <option value="__other_area__">منطقة أخرى — قريباً ستكون متاحة</option>
-                            </select>
+                        <fieldset v-if="fulfillment.zones.length" class="zone-fieldset">
+                            <legend>منطقة التوصيل *</legend>
+                            <div class="zone-grid">
+                                <label v-for="zone in fulfillment.zones" :key="zone.name" class="zone-card">
+                                    <input v-model="form.shipping_zone" type="radio" :value="zone.name">
+                                    <span class="zone-card__name">{{ zone.name }}</span>
+                                    <small v-if="zone.checkout_available && zone.fee" class="numeric">{{ formatMoney(zone.fee) }} ر.س<template v-if="zone.delivery_time_text"> · {{ zone.delivery_time_text }}</template></small>
+                                    <small v-else>قريباً ستكون متاحة</small>
+                                </label>
+                                <label class="zone-card zone-card--soon">
+                                    <input v-model="form.shipping_zone" type="radio" value="__other_area__">
+                                    <span class="zone-card__name">منطقة أخرى</span>
+                                    <small>قريباً ستكون متاحة</small>
+                                </label>
+                            </div>
                             <span v-if="form.errors.shipping_zone" class="commerce-error">{{ form.errors.shipping_zone }}</span>
-                        </label>
+                        </fieldset>
                         <p v-if="fulfillment.zones.length" class="commerce-muted">
-                            مناطق التوصيل الحالية: {{ fulfillment.zones.map((zone) => zone.name).join('، ') }} — بقية المناطق قريباً ستكون متاحة.
-                            <Link href="/delivery-areas">تفاصيل مناطق التوصيل</Link>
+                            بقية المناطق قريباً ستكون متاحة. <Link href="/delivery-areas">تفاصيل مناطق التوصيل</Link>
                         </p>
                         <div v-if="otherAreaSelected" class="commerce-alert" role="alert">
                             <StoreIcon name="info" :size="18" />
                             <div>
                                 <strong>التوصيل إلى منطقتك قريباً ستكون متاحة.</strong>
-                                <span> لا يمكن إتمام طلب توصيل إلى منطقة أخرى حاليًا؛ اختر «استلام من المتجر» لإتمام طلبك، أو <Link href="/contact">تواصل مع المؤسسة</Link>. وللاطلاع على مناطق التوصيل الحالية راجع <Link href="/delivery-areas">صفحة مناطق التوصيل</Link>.</span>
+                                <span> اختر «استلام من المتجر» لإتمام طلبك، أو <Link href="/contact">تواصل مع المؤسسة</Link>.</span>
                             </div>
                         </div>
                         <div v-else-if="feePendingSelected" class="commerce-alert" role="alert">
                             <StoreIcon name="info" :size="18" />
                             <div>
-                                <strong>منطقة {{ selectedZone?.name }} من مناطق التوصيل المعلنة، لكن رسم التوصيل إليها لم يُعتمد بعد.</strong>
-                                <span> لا يمكن إتمام التوصيل إليها حاليًا؛ اختر «استلام من المتجر» لإتمام طلبك، أو <Link href="/contact">تواصل مع المؤسسة</Link>.</span>
+                                <strong>التوصيل إلى {{ selectedZone?.name }} قريباً ستكون متاحة.</strong>
+                                <span> اختر «استلام من المتجر» لإتمام طلبك، أو <Link href="/contact">تواصل مع المؤسسة</Link>.</span>
                             </div>
                         </div>
                         <label>المدينة
@@ -227,9 +249,7 @@ function submit() {
                         <p v-if="quote.delivery_time_text || fulfillment.deliveryTimeText" class="commerce-muted">
                             مدة التوصيل المعلنة: {{ quote.delivery_time_text || fulfillment.deliveryTimeText }}
                         </p>
-                        <p v-if="fulfillment.freeDeliveryEnabled && fulfillment.freeDeliveryThreshold" class="commerce-muted">
-                            التوصيل مجاني للطلبات التي يزيد مجموع منتجاتها على {{ formatMoney(fulfillment.freeDeliveryThreshold) }} ر.س في المناطق المشمولة.
-                        </p>
+
                         <p v-if="form.shipping_zone && !quote.shipping_available && !otherAreaSelected && !feePendingSelected" class="commerce-error">
                             {{ quote.shipping_message || 'هذه المنطقة غير متاحة للتوصيل حاليًا؛ اختر منطقة أخرى أو الاستلام من المتجر.' }}
                         </p>
@@ -244,12 +264,12 @@ function submit() {
                         <h2>طريقة الدفع</h2>
                     </div>
 
-                    <p v-if="!paymentMethods.length" class="commerce-error">
+                    <p v-if="!visiblePaymentMethods.length" class="commerce-error">
                         لا توجد طريقة دفع متاحة حاليًا؛ تواصل مع المؤسسة لإتمام طلبك.
                     </p>
 
                     <div class="commerce-radio-group">
-                        <label v-for="method in paymentMethods" :key="method.key" class="commerce-radio-card">
+                        <label v-for="method in visiblePaymentMethods" :key="method.key" class="commerce-radio-card">
                             <input v-model="form.payment_method" type="radio" :value="method.key">
                             <div>
                                 <strong>{{ method.label }}</strong>
@@ -271,7 +291,7 @@ function submit() {
                     <button
                         type="submit"
                         class="button button-primary"
-                        :disabled="form.processing || quoteLoading || Boolean(quoteError) || needsZone || shippingUnavailable || otherAreaSelected || feePendingSelected || !paymentMethods.length || cart.has_issues"
+                        :disabled="form.processing || quoteLoading || Boolean(quoteError) || needsZone || shippingUnavailable || otherAreaSelected || feePendingSelected || !visiblePaymentMethods.length || cart.has_issues"
                     >
                         <span>{{ form.processing ? 'جارٍ تنفيذ الطلب...' : 'تأكيد الطلب' }}</span>
                         <StoreIcon v-if="!form.processing" name="arrow-left" :size="16" />
@@ -294,6 +314,18 @@ function submit() {
                             <strong class="numeric">{{ formatMoney(line.line_total) }} ر.س</strong>
                         </li>
                     </ul>
+                    <div v-if="freeDeliveryProgress" class="free-delivery" role="status">
+                        <p v-if="freeDeliveryProgress.reached">
+                            <StoreIcon name="check" :size="15" /> وصل طلبك إلى <strong>التوصيل المجاني</strong> في المناطق المشمولة.
+                        </p>
+                        <p v-else>
+                            أضف منتجات بقيمة <strong class="numeric">{{ formatMoney(freeDeliveryProgress.remaining) }} ر.س</strong>
+                            ليصبح التوصيل <strong>مجانيًا</strong> (للطلبات فوق <span class="numeric">{{ formatMoney(freeDeliveryProgress.threshold) }}</span> ر.س في المناطق المشمولة).
+                        </p>
+                        <div class="free-delivery__bar" aria-hidden="true">
+                            <span :style="{ width: `${freeDeliveryProgress.percent}%` }" />
+                        </div>
+                    </div>
                     <dl class="commerce-totals">
                         <div>
                             <dt>المجموع الفرعي</dt>
@@ -302,7 +334,7 @@ function submit() {
                         <div>
                             <dt>رسوم التوصيل</dt>
                             <dd v-if="otherAreaSelected" class="commerce-muted">قريباً ستكون متاحة</dd>
-                            <dd v-else-if="feePendingSelected" class="commerce-muted">الرسم لم يُعتمد بعد</dd>
+                            <dd v-else-if="feePendingSelected" class="commerce-muted">قريباً ستكون متاحة</dd>
                             <dd v-else-if="needsZone || !quote.shipping_available" class="commerce-muted">تظهر بعد اختيار منطقة التوصيل</dd>
                             <dd v-else-if="quote.free_delivery" class="numeric"><strong>مجاني</strong></dd>
                             <dd v-else class="numeric">{{ formatMoney(quote.shipping_fee ?? 0) }} ر.س</dd>
@@ -332,3 +364,27 @@ function submit() {
         </div>
     </section>
 </template>
+
+<style scoped>
+.commerce-muted{color:#4E5D54}
+.commerce-form input:not([type="checkbox"]):not([type="radio"]),.commerce-form select,.commerce-form textarea{min-height:48px;font-size:16px;border-radius:10px}
+.commerce-radio-card{min-height:52px;align-items:center;transition:border-color .15s ease,background .15s ease}
+.commerce-radio-card:has(input:checked){border-color:var(--brand-primary);background:var(--brand-soft);box-shadow:inset 0 0 0 1px var(--brand-primary)}
+.commerce-radio-card:focus-within,.zone-card:focus-within{outline:3px solid rgba(0,102,56,.35);outline-offset:2px}
+.zone-fieldset{border:0;padding:0;margin:0;display:grid;gap:8px}
+.zone-fieldset legend{font-size:13px;font-weight:600;color:#3E4C44;padding:0;margin-bottom:2px}
+.zone-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.zone-card{display:flex;flex-direction:column;gap:2px;border:1px solid var(--border);border-radius:12px;padding:12px 14px;background:var(--surface-soft);cursor:pointer;min-height:64px;transition:border-color .15s ease,background .15s ease}
+.zone-card input{position:absolute;opacity:0;width:1px;height:1px}
+.zone-card:has(input:checked){border-color:var(--brand-primary);background:var(--brand-soft);box-shadow:inset 0 0 0 1px var(--brand-primary)}
+.zone-card__name{font-weight:700;font-size:14px}
+.zone-card small{color:#4E5D54;font-size:12px}
+.zone-card--soon{border-style:dashed}
+.free-delivery{background:var(--brand-soft);border:1px solid #CBE3D4;border-radius:12px;padding:12px 14px;margin-top:14px}
+.free-delivery p{margin:0;font-size:13px;line-height:1.75;color:var(--brand-deep)}
+.free-delivery__bar{height:8px;border-radius:99px;background:#D8EADF;margin-top:10px;overflow:hidden}
+.free-delivery__bar span{display:block;height:100%;background:var(--brand-primary);border-radius:99px;transition:width .3s ease}
+.commerce-grand dd{font-size:19px}
+button[type="submit"]{min-height:52px;font-size:15px}
+@media (prefers-reduced-motion:reduce){.commerce-radio-card,.zone-card,.free-delivery__bar span{transition:none}}
+</style>

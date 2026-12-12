@@ -40,3 +40,9 @@ defineProps<{ page: { title: string; body: string; meta_title?: string | null; m
         </div>
     </section>
 </template>
+
+<style scoped>
+.policy-card{max-width:820px;margin-inline:auto}
+.policy-body{color:#33413A;line-height:2;white-space:pre-line}
+.policy-card__footer .button{min-height:48px}
+</style>

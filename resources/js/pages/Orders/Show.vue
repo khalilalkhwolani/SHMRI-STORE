@@ -27,6 +27,17 @@ const props = defineProps<{
 }>();
 
 const returnForm = useForm({ reason: '' });
+const tokenCopied = ref(false);
+
+async function copyToken() {
+    if (!props.guestTokenOnce) return;
+    try {
+        await navigator.clipboard.writeText(props.guestTokenOnce);
+        tokenCopied.value = true;
+    } catch {
+        tokenCopied.value = false;
+    }
+}
 const showReturn = ref(false);
 
 function cancelOrder() {
@@ -65,9 +76,14 @@ function submitReturn() {
         <div class="container commerce-narrow">
             <div v-if="guestTokenOnce" class="commerce-token" role="alert">
                 <p><strong>رمز تتبع طلبك (يُعرض مرة واحدة فقط — احفظه الآن):</strong></p>
-                <code dir="ltr">{{ guestTokenOnce }}</code>
+                <div class="token-row">
+                    <code dir="ltr">{{ guestTokenOnce }}</code>
+                    <button type="button" class="button button-secondary token-copy" @click="copyToken">
+                        {{ tokenCopied ? 'تم النسخ' : 'نسخ الرمز' }}
+                    </button>
+                </div>
                 <p class="commerce-muted">
-                    ستحتاجه مع مرجع الطلب لمتابعة الحالة لاحقًا من صفحة
+                    ستحتاجه مع مرجع الطلب لمتابعة الحالة من صفحة
                     <Link href="/orders/track">تتبع الطلب</Link> دون حساب.
                 </p>
             </div>
@@ -106,11 +122,12 @@ function submitReturn() {
                             <tr v-for="item in order.items" :key="item.sku">
                                 <td>
                                     <strong>{{ item.name }}</strong>
-                                    <small class="commerce-muted"><bdi dir="ltr">{{ item.sku }}</bdi> · {{ item.unitLabel }}</small>
+                                    <small v-if="!/^(DRAFT-|DEMO-|PRES-|E2E-)/.test(item.sku)" class="commerce-muted"><bdi dir="ltr">{{ item.sku }}</bdi> · {{ item.unitLabel }}</small>
+                                    <small v-else class="commerce-muted">{{ item.unitLabel }}</small>
                                 </td>
-                                <td class="numeric">{{ formatMoney(item.unitPrice) }} ر.س</td>
-                                <td class="numeric">{{ item.quantity }}</td>
-                                <td class="numeric"><strong>{{ formatMoney(item.lineTotal) }} ر.س</strong></td>
+                                <td class="numeric" data-label="سعر الوحدة">{{ formatMoney(item.unitPrice) }} ر.س</td>
+                                <td class="numeric" data-label="الكمية">{{ item.quantity }}</td>
+                                <td class="numeric" data-label="الإجمالي"><strong>{{ formatMoney(item.lineTotal) }} ر.س</strong></td>
                             </tr>
                         </tbody>
                     </table>
@@ -180,3 +197,24 @@ function submitReturn() {
         </div>
     </section>
 </template>
+
+<style scoped>
+.commerce-muted{color:#4E5D54}
+.commerce-status-card:first-child{border-color:#CBE3D4;background:var(--brand-soft)}
+.commerce-status-card:first-child strong{color:var(--brand-dark)}
+.commerce-status-card small{color:#4E5D54;font-size:12px}
+.token-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.token-copy{min-height:44px}
+.commerce-actions .button{min-height:48px}
+.commerce-grand dd{font-size:19px}
+@media (max-width:767px){
+  .commerce-card{padding:14px}
+  .commerce-table thead{display:none}
+  .commerce-table,.commerce-table tbody,.commerce-table tr,.commerce-table td{display:block;width:100%}
+  .commerce-table tr{border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:12px;background:var(--surface-soft)}
+  .commerce-table td{border-bottom:0;padding:5px 0}
+  .commerce-table td[data-label]{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .commerce-table td[data-label]::before{content:attr(data-label);color:#4E5D54;font-size:12px;font-weight:600}
+  .commerce-actions .button{flex:1 1 100%;justify-content:center}
+}
+</style>

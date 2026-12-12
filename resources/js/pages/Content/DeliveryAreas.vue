@@ -34,7 +34,7 @@ defineProps<{
             </div>
             <span class="section-kicker">التوصيل والاستلام</span>
             <h1>مناطق التوصيل</h1>
-            <p>هذه هي مناطق التوصيل الحالية. بقية المناطق قريباً ستكون متاحة، والاستلام من المتجر بديل متاح دائمًا.</p>
+            <p>نوصل حاليًا إلى المناطق التالية، وبقية المناطق قريباً ستكون متاحة.</p>
         </div>
     </section>
 
@@ -52,14 +52,15 @@ defineProps<{
                             <small v-if="zone.checkout_available && zone.fee">
                                 رسم التوصيل {{ formatMoney(zone.fee) }} ر.س<template v-if="zone.delivery_time_text"> · {{ zone.delivery_time_text }}</template>
                             </small>
-                            <small v-else>رسم التوصيل لم يُعتمد بعد؛ لا يمكن إتمام التوصيل إليها حاليًا.</small>
+                            <small v-else>قريباً ستكون متاحة</small>
                         </div>
                     </div>
                 </div>
                 <p v-else>لا توجد مناطق توصيل معلنة حاليًا؛ يمكنك الاستلام من المتجر أو التواصل مع المؤسسة.</p>
 
-                <p v-if="freeDeliveryEnabled && freeDeliveryThreshold">
-                    التوصيل مجاني للطلبات التي يزيد مجموع منتجاتها على {{ formatMoney(freeDeliveryThreshold) }} ر.س في المناطق المشمولة بالتوصيل المجاني.
+                <p v-if="freeDeliveryEnabled && freeDeliveryThreshold" class="free-delivery-note">
+                    <StoreIcon name="truck" :size="16" />
+                    <span>التوصيل <strong>مجاني</strong> للطلبات فوق <span class="numeric">{{ formatMoney(freeDeliveryThreshold) }}</span> ر.س في المناطق المشمولة.</span>
                 </p>
 
                 <div class="about-page__actions">
@@ -79,15 +80,18 @@ defineProps<{
                         <small>قريباً ستكون متاحة</small>
                     </div>
                 </div>
-                <p>
-                    إذا كانت منطقتك غير مدرجة في مناطق التوصيل الحالية، فالتوصيل إليها قريباً ستكون متاحة،
-                    ولا يمكن إتمام طلب توصيل إليها حاليًا.
-                </p>
-                <p>
-                    البديل المتاح دائمًا هو <strong>الاستلام من المتجر</strong> عند إتمام الطلب،
-                    أو التواصل مع المؤسسة لبحث إمكانية التوصيل.
-                </p>
+                <p>منطقتك غير مدرجة؟ التوصيل إليها قريباً ستكون متاحة.</p>
+                <p>حتى ذلك الحين، اختر <strong>الاستلام من المتجر</strong> عند إتمام الطلب، أو تواصل مع المؤسسة.</p>
             </aside>
         </div>
     </section>
 </template>
+
+<style scoped>
+.about-points{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.about-point{border:1px solid var(--border);border-radius:12px;padding:14px;background:var(--surface-soft);align-items:flex-start}
+.about-point strong{font-size:15px}
+.about-point small{display:block;color:#4E5D54;margin-top:2px}
+.free-delivery-note{display:flex;gap:8px;align-items:flex-start;background:var(--brand-soft);color:var(--brand-deep)!important;border:1px solid #CBE3D4;border-radius:12px;padding:12px 14px}
+.about-page__actions .button{min-height:48px}
+</style>

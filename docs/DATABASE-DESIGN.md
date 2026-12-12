@@ -6,7 +6,7 @@
 | الجدول | الغرض | ملاحظات |
 |---|---|---|
 | users | حسابات الإدارة | role + is_active؛ لا حسابات عملاء في v1 |
-| categories | التصنيفات | slug فريد، تفعيل وترتيب، Soft Deletes |
+| categories | التصنيفات | slug فريد، تفعيل وترتيب، Soft Deletes؛ هرمية مستويين عبر `parent_id` nullable FK ذاتي (`nullOnDelete`، ADR-019): `parent_id = NULL` تصنيف رئيسي (البلاستيك/الورقيات/المنظفات) وغيره فرعي منه |
 | products | المنتجات | SKU وslug فريدان؛ سعر اختياري؛ stock_quantity وreserved_quantity (المتاح = الفرق، قيود لا-سالب وreserved<=stock)؛ صورة رئيسية؛ حالة نشر؛ Soft Deletes |
 | inquiries | استفسارات العملاء | المنتج اختياري، اسم وهاتف، كمية ورسالة، حالة متابعة |
 | stock_movements | دفتر حركات المخزون | quantity_delta أثر الفعلي وreserved_delta أثر المحجوز؛ أنواع in/out/reserve/release/issue/return؛ order_id عند الارتباط بطلب |

@@ -172,29 +172,42 @@ class Product extends Model
 
     public function scopePublished(Builder $query): Builder
     {
-        return $this->applyPresentationVisibility($query)
-            ->where('status', ProductStatus::Published->value)
-            ->whereNotNull('published_at')
-            ->where(function (Builder $builder): void {
-                $builder->whereNull('category_id')
-                    ->orWhereHas('category', fn (Builder $categoryQuery) => $categoryQuery
-                        ->where('is_active', true)
-                        ->where('is_presentation', false));
-            });
+        return $this->applyActiveCategoryConstraint(
+            $this->applyPresentationVisibility($query)
+                ->where('status', ProductStatus::Published->value)
+                ->whereNotNull('published_at')
+        );
     }
 
     /** Merchant products only, regardless of presentation mode (sitemap, export, stats). */
     public function scopeMerchantPublished(Builder $query): Builder
     {
-        return $query->merchant()
-            ->where('status', ProductStatus::Published->value)
-            ->whereNotNull('published_at')
-            ->where(function (Builder $builder): void {
-                $builder->whereNull('category_id')
-                    ->orWhereHas('category', fn (Builder $categoryQuery) => $categoryQuery
-                        ->where('is_active', true)
-                        ->where('is_presentation', false));
-            });
+        return $this->applyActiveCategoryConstraint(
+            $query->merchant()
+                ->where('status', ProductStatus::Published->value)
+                ->whereNotNull('published_at')
+        );
+    }
+
+    /**
+     * A product is public only in an active merchant category whose
+     * main category (when nested, ADR-019) is also active — deactivating
+     * البلاستيك hides its subcategories' products everywhere, not just
+     * on the category page.
+     */
+    private function applyActiveCategoryConstraint(Builder $query): Builder
+    {
+        return $query->where(function (Builder $builder): void {
+            $builder->whereNull('category_id')
+                ->orWhereHas('category', fn (Builder $categoryQuery) => $categoryQuery
+                    ->where('is_active', true)
+                    ->where('is_presentation', false)
+                    ->where(fn (Builder $nested) => $nested
+                        ->whereNull('parent_id')
+                        ->orWhereHas('parent', fn (Builder $parent) => $parent
+                            ->where('is_active', true)
+                            ->where('is_presentation', false))));
+        });
     }
 
     public function scopeVisibleForStorefront(Builder $query, bool $ownerPreview = false): Builder

@@ -107,10 +107,10 @@ function clearQuery() {
 }
 
 const availabilityLabel = computed(() => form.availability === 'in_stock'
-    ? 'متوفر حسب الرصيد'
+    ? 'متوفر'
     : form.availability === 'out_of_stock' ? 'غير متوفر حاليًا' : null);
 const priceTypeLabel = computed(() => form.price_type === 'fixed'
-    ? 'سعر معتمد'
+    ? 'سعر محدد'
     : form.price_type === 'inquiry' ? 'السعر عند الاستفسار' : null);
 
 function clearAvailability() { form.availability = ''; applyFilters(); }
@@ -137,12 +137,11 @@ function clearPriceType() { form.price_type = ''; applyFilters(); }
                     </div>
 
                     <h1>{{ heading || 'جميع المنتجات' }}</h1>
-                    <p>{{ categoryDescription || 'توريد وتوزيع المنتجات البلاستيكية والورقية ومستلزمات التعبئة والتغليف.' }}</p>
+                    <p>{{ categoryDescription || 'بلاستيك وورقيات ومستلزمات تغليف للمنشآت والأعمال.' }}</p>
 
                     <div class="catalog-hero__highlights">
-                        <span><StoreIcon name="box" :size="15" /> منتجات بلاستيكية وورقية</span>
-                        <span><StoreIcon name="layers" :size="15" /> تشكيلة تغليف متنوعة</span>
-                        <span><StoreIcon name="file-text" :size="15" /> مواصفات ووحدات واضحة</span>
+                        <span><StoreIcon name="truck" :size="15" /> توصيل مجاني فوق <b class="numeric">500</b> ر.س</span>
+                        <span><StoreIcon name="map-pin" :size="15" /> الحمدانية · الرحيلي · أبحر · الريان</span>
                     </div>
                 </div>
 
@@ -215,7 +214,7 @@ function clearPriceType() { form.price_type = ''; applyFilters(); }
                 </div>
 
                 <label class="inline-sort">
-                    <span>ترتيب المنتجات:</span>
+                    <span>الترتيب:</span>
                     <select v-model="form.sort" aria-label="ترتيب المنتجات" @change="applyFilters">
                         <option value="latest">الأحدث</option>
                         <option value="featured">المميزة أولًا</option>
@@ -249,7 +248,7 @@ function clearPriceType() { form.price_type = ''; applyFilters(); }
                             <input
                                 v-model="form.q"
                                 type="search"
-                                placeholder="اسم المنتج أو رمز المنتج"
+                                placeholder="اسم المنتج أو رمزه..."
                                 @input="onSearchInput"
                             >
                         </label>
@@ -297,7 +296,7 @@ function clearPriceType() { form.price_type = ''; applyFilters(); }
                                 </label>
                                 <label :class="['filter-radio-row', { active: form.availability === 'in_stock' }]">
                                     <input v-model="form.availability" type="radio" name="filter_availability" value="in_stock" @change="applyFilters">
-                                    <span class="filter-radio-row__label">متوفر حسب الرصيد</span>
+                                    <span class="filter-radio-row__label">متوفر</span>
                                 </label>
                                 <label :class="['filter-radio-row', { active: form.availability === 'out_of_stock' }]">
                                     <input v-model="form.availability" type="radio" name="filter_availability" value="out_of_stock" @change="applyFilters">
@@ -315,7 +314,7 @@ function clearPriceType() { form.price_type = ''; applyFilters(); }
                                 </label>
                                 <label :class="['filter-radio-row', { active: form.price_type === 'fixed' }]">
                                     <input v-model="form.price_type" type="radio" name="filter_price_type" value="fixed" @change="applyFilters">
-                                    <span class="filter-radio-row__label">سعر معتمد</span>
+                                    <span class="filter-radio-row__label">سعر محدد</span>
                                 </label>
                                 <label :class="['filter-radio-row', { active: form.price_type === 'inquiry' }]">
                                     <input v-model="form.price_type" type="radio" name="filter_price_type" value="inquiry" @change="applyFilters">
@@ -349,7 +348,7 @@ function clearPriceType() { form.price_type = ''; applyFilters(); }
                     <div v-else class="empty-catalog">
                         <div class="empty-icon"><StoreIcon name="search" :size="26" /></div>
                         <h2>لا توجد منتجات مطابقة</h2>
-                        <p>جرّب تغيير كلمات البحث أو اختيار تصنيف مختلف، أو تواصل معنا للاستفسار عن طلب خاص.</p>
+                        <p>جرّب كلمة أخرى أو تصنيفًا مختلفًا، أو اسألنا عن المنتج مباشرة.</p>
                         <div class="empty-catalog__actions">
                             <Link href="/products" class="button button-secondary">عرض جميع المنتجات</Link>
                             <Link href="/contact" class="button button-primary">إرسال استفسار</Link>

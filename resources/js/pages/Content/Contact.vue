@@ -37,9 +37,7 @@ const inquiryEnabled = computed(() => page.props.store?.inquiryEnabled !== false
             <div class="contact-copy">
                 <span class="section-kicker">استفسار أو عرض سعر</span>
                 <h2>هل تبحث عن منتج أو كمية محددة؟</h2>
-                <p>
-                    اكتب بيانات التواصل والكمية أو المواصفات المطلوبة في النموذج المجاور، وسيُحفظ الاستفسار مباشرة لمراجعته من الإدارة.
-                </p>
+                <p>اكتب بيانات التواصل والكمية أو المواصفات المطلوبة، وسيصل استفسارك إلى فريق المؤسسة مباشرة.</p>
 
                 <div class="contact-guide-card">
                     <h3>لتسريع الرد على استفسارك:</h3>
@@ -80,3 +78,8 @@ const inquiryEnabled = computed(() => page.props.store?.inquiryEnabled !== false
         </div>
     </section>
 </template>
+
+<style scoped>
+.contact-copy p{color:#43534A}
+.contact-channel-item{min-height:44px}
+</style>

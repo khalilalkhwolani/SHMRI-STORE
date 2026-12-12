@@ -66,11 +66,22 @@ class ProductController
         $query = Product::query()->visibleForStorefront($ownerPreview)->with('category');
 
         if ($fixedCategory !== null) {
-            $query->where('category_id', $fixedCategory->id);
+            // A main category page lists its whole subtree; a
+            // subcategory page lists only its own products. Slugs are
+            // unchanged by nesting, so old links keep working.
+            $query->whereIn('category_id', $fixedCategory->subtreeIds());
             $filters['category'] = $fixedCategory->slug;
         } elseif (! empty($filters['category'])) {
-            $categorySlug = $filters['category'];
-            $query->whereHas('category', fn (Builder $builder) => $builder->where('slug', $categorySlug));
+            $filterCategory = Category::query()
+                ->visibleForStorefront($ownerPreview)
+                ->where('slug', $filters['category'])
+                ->first();
+            if ($filterCategory !== null) {
+                $query->whereIn('category_id', $filterCategory->subtreeIds());
+            } else {
+                // Unknown/inactive slug: match nothing, as before.
+                $query->whereRaw('1 = 0');
+            }
         }
 
         if (! empty($filters['q'])) {
@@ -124,12 +135,21 @@ class ProductController
 
         return Inertia::render('Products/Index', [
             'products' => $query->paginate($perPage)->withQueryString(),
-            'categories' => Category::query()
-                ->visibleForStorefront($ownerPreview)
-                ->withCount(['products' => fn (Builder $builder) => $builder->visibleForStorefront($ownerPreview)])
-                ->orderBy('sort_order')
-                ->orderBy('name')
-                ->get(['id', 'name', 'slug', 'description']),
+            // Flat but tree-ordered for the filter list: each main
+            // category (subtree count) followed by its subcategories
+            // (direct count), linked by parent_id. Empty categories
+            // are hidden outside owner preview.
+            'categories' => Category::storefrontTree($ownerPreview)
+                ->flatMap(fn (Category $root) => collect([$root, ...$root->children])
+                    ->map(fn (Category $category): array => [
+                        'id' => $category->id,
+                        'parent_id' => $category->parent_id,
+                        'name' => $category->name,
+                        'slug' => $category->slug,
+                        'description' => $category->description,
+                        'products_count' => $category->products_count,
+                    ]))
+                ->values(),
             'showcaseImages' => $showcaseImages,
             'filters' => [
                 'sort' => $filters['sort'] ?? 'latest',
@@ -144,6 +164,16 @@ class ProductController
             ],
             'heading' => $fixedCategory?->name,
             'categoryDescription' => $fixedCategory?->description,
+            // Additive hierarchy props for the design layer; the
+            // current Vue page does not read them yet.
+            'categoryParent' => $fixedCategory?->parent_id !== null
+                ? $fixedCategory->parent()->visibleForStorefront($ownerPreview)->first(['id', 'name', 'slug'])
+                : null,
+            'subcategories' => $fixedCategory !== null && $fixedCategory->parent_id === null
+                ? $fixedCategory->children()->visibleForStorefront($ownerPreview)
+                    ->withCount(['products' => fn (Builder $builder) => $builder->visibleForStorefront($ownerPreview)])
+                    ->get(['id', 'parent_id', 'name', 'slug', 'description'])
+                : [],
         ]);
     }
 }

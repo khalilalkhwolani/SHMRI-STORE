@@ -99,6 +99,22 @@ class ImportInitialCatalog extends Command
                 }
             }
 
+            // Hierarchy (ADR-019): nest manifest subcategories under
+            // their main category. Create-only — a parent the owner
+            // already set in Filament is never changed, and slugs,
+            // products and images are untouched.
+            foreach ($manifest['categories'] ?? [] as $categoryData) {
+                $parentSlug = $categoryData['parent'] ?? null;
+                $category = $categories[$categoryData['slug']] ?? null;
+                $parent = is_string($parentSlug) ? ($categories[$parentSlug] ?? null) : null;
+                if ($category !== null && $parent !== null
+                    && $category->parent_id === null
+                    && $parent->parent_id === null
+                    && ! $category->children()->exists()) {
+                    $category->update(['parent_id' => $parent->id]);
+                }
+            }
+
             foreach ($manifest['products'] as $item) {
                 $existing = Product::withTrashed()->where('sku', $item['key'])->first();
                 if ($existing !== null) {
