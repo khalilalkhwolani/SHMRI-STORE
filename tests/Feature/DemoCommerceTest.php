@@ -4,6 +4,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Services\StoreSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
 use Inertia\Testing\AssertableInertia as Assert;
 
 uses(RefreshDatabase::class);
@@ -18,7 +19,7 @@ it('shows cart and order tracking in inquiry mode instead of hiding them', funct
             ->component('Cart/Index')
             ->where('salesEnabled', false)
             ->where('store.salesEnabled', false)
-            ->where('store.demoCommerce', false));
+        );
 
     $this->get('/orders/track')->assertOk();
 
@@ -29,67 +30,77 @@ it('shows cart and order tracking in inquiry mode instead of hiding them', funct
         ->assertSessionHas('error');
 });
 
-it('demo commerce command enables a full labelled purchase path and --off restores inquiry', function (): void {
+it('presentation command enables a complete real-looking store and --off restores inquiry', function (): void {
     $product = Product::factory()->create([
         'price_type' => 'inquiry',
         'price' => null,
         'stock_quantity' => 0,
     ]);
 
-    $this->artisan('shmri:demo-commerce')->assertSuccessful();
+    $this->artisan('shmri:presentation')->assertSuccessful();
 
     $settings = app(StoreSettings::class);
-    expect($settings->demoCommerceEnabled())->toBeTrue()
-        ->and($settings->salesEnabled())->toBeTrue()
-        ->and($settings->paymentMethods())->toContain([
-            'key' => 'fake',
-            'label' => 'دفع تجريبي (معاينة)',
-            'instructions' => 'وضع تجربة للمالك: لا يُحصَّل أي مبلغ حقيقي.',
-        ]);
+    $methods = collect($settings->paymentMethods());
+    expect($settings->salesEnabled())->toBeTrue()
+        ->and($methods->pluck('key')->all())->toBe(['cash_on_delivery', 'bank_transfer'])
+        ->and($methods->pluck('label')->all())->toBe(['الدفع عند الاستلام', 'تحويل بنكي'])
+        ->and($methods->firstWhere('key', 'bank_transfer')['instructions'])->not->toBeEmpty();
 
     $product->refresh();
     expect($product->price_type)->toBe('fixed')
         ->and($product->price)->not->toBeNull()
-        ->and($product->availableQuantity())->toBeGreaterThanOrEqual(50)
-        ->and($product->specifications['demo_price'] ?? null)->toBeTrue();
+        ->and($product->availableQuantity())->toBeGreaterThanOrEqual(50);
 
-    // Full path: cart -> checkout (fake payment visible) -> order -> paid.
+    // Full path: cart -> checkout (manual methods) -> COD order.
     $this->post('/cart', ['product_id' => $product->id, 'quantity' => 1])->assertRedirect();
 
     $this->get('/checkout')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Checkout/Index')
-            ->where('store.demoCommerce', true)
-            ->where('paymentMethods.0.key', 'fake')
-            ->where('paymentMethods.0.label', 'دفع تجريبي (معاينة)'));
+            ->where('paymentMethods.0.key', 'cash_on_delivery')
+            ->where('paymentMethods.0.label', 'الدفع عند الاستلام')
+            ->where('paymentMethods.1.key', 'bank_transfer')
+            ->where('paymentMethods.1.label', 'تحويل بنكي'));
 
     $response = $this->post('/checkout', [
-        'guest_name' => 'مالك تجريبي',
+        'guest_name' => 'عميل المؤسسة',
         'guest_phone' => '0501234567',
         'fulfillment_method' => 'pickup',
-        'payment_method' => 'fake',
+        'payment_method' => 'cash_on_delivery',
         'policy_accepted' => true,
-        'idempotency_key' => 'demo-commerce-test-'.uniqid(),
+        'idempotency_key' => 'presentation-cod-'.uniqid(),
     ]);
     $response->assertRedirect();
-    expect($response->headers->get('Location'))->toContain('/payments/fake/');
 
     $order = Order::query()->latest('id')->firstOrFail();
-    $attempt = $order->paymentAttempts()->latest('id')->firstOrFail();
+    expect($order->payment_status)->toBe('unpaid')
+        ->and($order->paymentLabel())->toBe('الدفع عند الاستلام')
+        ->and($order->paymentMethodLabel())->toBe('الدفع عند الاستلام');
 
-    $this->post('/payments/fake/'.$attempt->provider_reference.'/callback', ['result' => 'success'])
-        ->assertRedirect(route('orders.show', $order->public_reference));
+    // Bank transfer order waits for the transfer, never claims collection.
+    $this->post('/cart', ['product_id' => $product->id, 'quantity' => 1])->assertRedirect();
+    $this->post('/checkout', [
+        'guest_name' => 'عميل المؤسسة',
+        'guest_phone' => '0501234567',
+        'fulfillment_method' => 'pickup',
+        'payment_method' => 'bank_transfer',
+        'policy_accepted' => true,
+        'idempotency_key' => 'presentation-bank-'.uniqid(),
+    ])->assertRedirect();
 
-    expect($order->fresh()->payment_status)->toBe('paid');
+    $bankOrder = Order::query()->latest('id')->firstOrFail();
+    expect($bankOrder->payment_status)->toBe('unpaid')
+        ->and($bankOrder->paymentLabel())->toBe('بانتظار التحويل')
+        ->and($bankOrder->paymentMethodLabel())->toBe('تحويل بنكي');
 
-    // --off: back to inquiry, demo price reverted, order preserved.
-    $this->artisan('shmri:demo-commerce', ['--off' => true])->assertSuccessful();
+    // --off: back to inquiry, presentation prices reverted, orders preserved.
+    $this->artisan('shmri:presentation', ['--off' => true])->assertSuccessful();
 
     $settings = app(StoreSettings::class);
-    expect($settings->demoCommerceEnabled())->toBeFalse()
-        ->and($settings->salesEnabled())->toBeFalse()
-        ->and($settings->mode())->toBe('inquiry');
+    expect($settings->salesEnabled())->toBeFalse()
+        ->and($settings->mode())->toBe('inquiry')
+        ->and($settings->paymentMethods())->toBe([]);
 
     $product->refresh();
     expect($product->price_type)->toBe('inquiry')
@@ -100,14 +111,33 @@ it('demo commerce command enables a full labelled purchase path and --off restor
     $this->get('/orders/track')->assertOk();
 });
 
-it('demo commerce is hard-blocked in production', function (): void {
+it('presentation mode is hard-blocked in production', function (): void {
     app()->detectEnvironment(fn (): string => 'production');
 
     try {
-        $this->artisan('shmri:demo-commerce')->assertFailed();
-        expect(app(StoreSettings::class)->demoCommerceEnabled())->toBeFalse()
-            ->and(app(StoreSettings::class)->salesEnabled())->toBeFalse();
+        $this->artisan('shmri:presentation')->assertFailed();
+        expect(app(StoreSettings::class)->salesEnabled())->toBeFalse();
     } finally {
         app()->detectEnvironment(fn (): string => 'testing');
+    }
+});
+
+it('user-visible storefront, admin and order document contain no demo wording', function (): void {
+    $paths = [
+        resource_path('js'),
+        resource_path('views'),
+        app_path('Filament'),
+        app_path('Http/Controllers'),
+    ];
+
+    foreach ($paths as $path) {
+        foreach (File::allFiles($path) as $file) {
+            $contents = $file->getContents();
+            foreach (['تجريبي', 'تجربة', 'معاينة'] as $word) {
+                expect(str_contains($contents, $word))->toBeFalse(
+                    "كلمة «{$word}» ظاهرة في {$file->getPathname()}"
+                );
+            }
+        }
     }
 });

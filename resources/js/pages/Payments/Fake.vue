@@ -17,17 +17,17 @@ function pay(result: 'success' | 'failure') {
 </script>
 
 <template>
-    <Head title="دفع تجريبي" />
+    <Head title="إتمام الدفع" />
 
     <section class="page-intro">
         <div class="container">
             <div class="breadcrumbs">
                 <Link href="/">الرئيسية</Link>
                 <span>/</span>
-                <span>محاكاة الدفع (بيئة تطوير)</span>
+                <span>إتمام الدفع</span>
             </div>
-            <span class="section-kicker">اختبار محلي فقط</span>
-            <h1>دفع تجريبي — بيئة تطوير فقط</h1>
+            <span class="section-kicker">الدفع الإلكتروني</span>
+            <h1>إتمام الدفع</h1>
         </div>
     </section>
 
@@ -35,7 +35,7 @@ function pay(result: 'success' | 'failure') {
         <div class="container commerce-narrow">
             <div class="commerce-alert" role="alert">
                 <StoreIcon name="alert-circle" :size="18" />
-                <span>هذه صفحة محاكاة للاختبار ولا تمثل أي مزود دفع حقيقي، وهي محجوبة في الإنتاج.</span>
+                <span>أكمل عملية الدفع لإتمام طلبك.</span>
             </div>
 
             <div class="commerce-card">
@@ -58,10 +58,10 @@ function pay(result: 'success' | 'failure') {
                 <div class="commerce-actions">
                     <button type="button" class="button button-primary" @click="pay('success')">
                         <StoreIcon name="check-circle" :size="16" />
-                        <span>محاكاة دفع ناجح</span>
+                        <span>ادفع الآن</span>
                     </button>
                     <button type="button" class="button button-secondary" @click="pay('failure')">
-                        محاكاة فشل الدفع
+                        إلغاء الدفع
                     </button>
                 </div>
             </div>

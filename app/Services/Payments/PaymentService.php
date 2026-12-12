@@ -84,7 +84,7 @@ class PaymentService
 
             $attempt = $provider->initiate($locked, Money::toDecimal($amountMinor));
             if (in_array($locked->payment_status, ['unpaid', 'failed'], true)) {
-                $this->orders->setPaymentStatus($locked, 'pending', null, 'بدء محاولة دفع تجريبية');
+                $this->orders->setPaymentStatus($locked, 'pending', null, 'بدء محاولة دفع');
                 $locked->save();
             }
 

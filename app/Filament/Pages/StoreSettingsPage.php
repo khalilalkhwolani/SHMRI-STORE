@@ -80,7 +80,7 @@ class StoreSettingsPage extends Page
                 ]),
                 Section::make('بيانات التواصل الرسمية')->schema([
                     TextInput::make('contact_phone')->label('الهاتف الرسمي')->tel()->maxLength(30)
-                        ->helperText('بيانات المؤسسة المعتمدة فقط؛ اتركها فارغة إن لم تتوفر. لا تُدخل بيانات تجريبية هنا.'),
+                        ->helperText('بيانات المؤسسة المعتمدة فقط؛ اتركها فارغة إن لم تتوفر. لا تُدخل بيانات غير معتمدة هنا.'),
                     TextInput::make('contact_email')->label('البريد الرسمي')->email()->maxLength(190),
                     TextInput::make('contact_address')->label('العنوان الرسمي')->maxLength(300),
                 ])->columns(2),
@@ -106,8 +106,8 @@ class StoreSettingsPage extends Page
                     Toggle::make('bank_transfer_enabled')->label('التحويل البنكي')
                         ->helperText('قرار تجاري للمؤسسة؛ يتطلب بيانات حساب معتمدة في التعليمات.'),
                     Textarea::make('bank_transfer_instructions')->label('تعليمات التحويل البنكي المعتمدة')->rows(3),
-                    Toggle::make('fake_payment_enabled')->label('الدفع التجريبي (تطوير/اختبار فقط)')
-                        ->helperText('محجوب خادميًا في الإنتاج دائمًا.'),
+                    Toggle::make('fake_payment_enabled')->label('الدفع الإلكتروني')
+                        ->helperText('يبقى محجوبًا في الإنتاج حتى اعتماد مزود دفع.'),
                 ])->columns(2),
                 Section::make('الضريبة والفوترة (معلقة حتى بيانات المؤسسة وZATCA)')->schema([
                     Toggle::make('tax_enabled')->label('تفعيل الضريبة')

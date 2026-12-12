@@ -93,22 +93,22 @@ test('guest can buy with fake payment and track the order (dev sales only)', asy
     await page.getByRole('link', { name: 'إتمام الشراء كضيف' }).click();
     await expect(page.getByRole('heading', { name: 'إتمام الشراء كضيف' })).toBeVisible();
 
-    await page.getByLabel(/الاسم الكامل/).fill('عميل تجريبي');
+    await page.getByLabel(/الاسم الكامل/).fill('عميل المؤسسة');
     await page.getByLabel(/رقم الجوال/).fill('0501234567');
     await page.getByLabel(/استلام من المتجر/).check();
-    await page.getByLabel(/دفع تجريبي/).check();
+    await page.getByLabel(/الدفع الإلكتروني/).check();
     await page.getByLabel(/أوافق على سياسات/).check();
     await page.getByRole('button', { name: 'تأكيد الطلب' }).click();
 
     // Fake payment page (development/testing only). Capture the one-time
     // tracking token and the order reference before paying.
-    await expect(page.getByRole('heading', { name: /دفع تجريبي/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /إتمام الدفع/ })).toBeVisible();
     const token = (await page.locator('.commerce-token code').innerText()).trim();
     expect(token.length).toBeGreaterThanOrEqual(32);
     const orderReference = (await page.locator('bdi[dir="ltr"]').first().innerText()).trim();
     expect(orderReference).not.toBe('');
 
-    await page.getByRole('button', { name: 'محاكاة دفع ناجح' }).click();
+    await page.getByRole('button', { name: 'ادفع الآن' }).click();
     await expect(page.getByText(/رمز تتبع طلبك/)).toBeVisible();
     await expect(page.getByText('مدفوع', { exact: true })).toBeVisible();
 

@@ -180,7 +180,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                         <span v-else class="category-pill-link">منتجات الشمري</span>
 
                         <span v-if="product.status === 'draft'" class="product-status-pill">
-                            قيد المراجعة — ظاهر في معاينة المالك فقط
+                            قيد المراجعة — ظاهر للمالك فقط
                         </span>
 
                         <button v-if="showSku" type="button" class="sku-copy-btn" @click="copySku">
@@ -217,7 +217,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                         <div class="detail-price">
                             <strong v-if="product.price_type === 'fixed' && product.price !== null" class="numeric">
                                 {{ formatMoney(product.price) }} <small>ر.س</small>
-                                <small v-if="page.props.store?.demoCommerce" class="product-card__demo-price">سعر تجريبي للمعاينة — ليس سعر المؤسسة</small>
                             </strong>
                             <strong v-else>السعر عند الاستفسار</strong>
                             <span>السعر النهائي وتأكيد الكميات يتمان بعد مراجعة الاستفسار من المؤسسة.</span>
@@ -296,11 +295,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
         class="lightbox-backdrop"
         role="dialog"
         aria-modal="true"
-        :aria-label="`معاينة صورة ${product.name}`"
+        :aria-label="`عرض صورة ${product.name}`"
         @click="lightboxOpen = false"
     >
         <div class="lightbox-dialog" @click.stop>
-            <button type="button" class="lightbox-close" aria-label="إغلاق المعاينة" @click="lightboxOpen = false">
+            <button type="button" class="lightbox-close" aria-label="إغلاق العرض" @click="lightboxOpen = false">
                 <StoreIcon name="x" :size="20" />
             </button>
             <img :src="currentImage.url" :alt="currentImage.alt">

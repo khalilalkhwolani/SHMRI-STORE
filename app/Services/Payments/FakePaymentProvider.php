@@ -41,7 +41,7 @@ class FakePaymentProvider implements PaymentProvider
     {
         if (app()->environment('production') || ! $this->settings->fakePaymentEnabled()) {
             throw ValidationException::withMessages([
-                'payment' => 'الدفع التجريبي غير متاح؛ هو للتطوير والاختبار فقط ومحجوب في الإنتاج.',
+                'payment' => 'الدفع الإلكتروني غير متاح حاليًا.',
             ]);
         }
     }

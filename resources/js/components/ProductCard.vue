@@ -63,7 +63,6 @@ function addToCart() {
                 <span class="product-card__unit-pill">{{ product.unit_label }}</span>
                 <strong v-if="product.price_type === 'fixed' && product.price !== null" class="product-card__price numeric">
                     {{ formatMoney(product.price) }} <small>ر.س</small>
-                    <small v-if="page.props.store?.demoCommerce" class="product-card__demo-price">سعر تجريبي للمعاينة</small>
                 </strong>
                 <span v-else class="product-card__inquiry-tag">
                     <StoreIcon name="alert-circle" :size="13" />

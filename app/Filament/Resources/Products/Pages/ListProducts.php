@@ -16,7 +16,7 @@ class ListProducts extends ListRecords
     {
         return [
             Action::make('ownerPreview')
-                ->label('معاينة المتجر للمالك')
+                ->label('عرض المتجر')
                 ->icon('heroicon-o-eye')
                 ->color('gray')
                 ->url(fn (): string => route('owner-preview.enter', ['to' => '/products']), shouldOpenInNewTab: true)

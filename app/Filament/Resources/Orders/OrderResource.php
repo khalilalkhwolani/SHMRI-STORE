@@ -42,12 +42,13 @@ class OrderResource extends Resource
                 TextEntry::make('status')->label('حالة الطلب')
                     ->formatStateUsing(fn (string $state) => Order::STATUS_LABELS[$state] ?? $state)->badge(),
                 TextEntry::make('payment_status')->label('حالة الدفع')
-                    ->formatStateUsing(fn (string $state) => Order::PAYMENT_LABELS[$state] ?? $state)->badge(),
+                    ->formatStateUsing(fn (string $state, Order $record) => $record->paymentLabel())->badge(),
                 TextEntry::make('fulfillment_status')->label('حالة التنفيذ')
                     ->formatStateUsing(fn (string $state) => Order::FULFILLMENT_LABELS[$state] ?? $state)->badge(),
                 TextEntry::make('return_status')->label('حالة الاسترجاع')->badge(),
                 TextEntry::make('reservation_status')->label('حالة حجز المخزون')->badge(),
-                TextEntry::make('payment_method')->label('طريقة الدفع')->placeholder('—'),
+                TextEntry::make('payment_method')->label('طريقة الدفع')->placeholder('—')
+                    ->formatStateUsing(fn (?string $state, Order $record) => $record->paymentMethodLabel()),
                 TextEntry::make('fulfillment_method')->label('طريقة الاستلام')
                     ->formatStateUsing(fn (string $state) => $state === 'delivery' ? 'توصيل' : 'استلام من المتجر'),
                 TextEntry::make('shipping_zone')->label('منطقة التوصيل')->placeholder('—'),
@@ -84,7 +85,7 @@ class OrderResource extends Resource
             TextColumn::make('status')->label('الطلب')->badge()
                 ->formatStateUsing(fn (string $state) => Order::STATUS_LABELS[$state] ?? $state),
             TextColumn::make('payment_status')->label('الدفع')->badge()
-                ->formatStateUsing(fn (string $state) => Order::PAYMENT_LABELS[$state] ?? $state),
+                ->formatStateUsing(fn (string $state, Order $record) => $record->paymentLabel()),
             TextColumn::make('fulfillment_status')->label('التنفيذ')->badge()
                 ->formatStateUsing(fn (string $state) => Order::FULFILLMENT_LABELS[$state] ?? $state),
             TextColumn::make('total')->label('الإجمالي')->money('SAR')->sortable(),

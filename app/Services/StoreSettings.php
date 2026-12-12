@@ -194,10 +194,10 @@ class StoreSettings
     {
         $methods = [];
         if ($this->fakePaymentEnabled()) {
-            $methods[] = ['key' => 'fake', 'label' => $this->demoCommerceEnabled() ? 'دفع تجريبي (معاينة)' : 'دفع تجريبي (بيئة تطوير فقط)', 'instructions' => $this->demoCommerceEnabled() ? 'وضع تجربة للمالك: لا يُحصَّل أي مبلغ حقيقي.' : null];
+            $methods[] = ['key' => 'fake', 'label' => 'الدفع الإلكتروني', 'instructions' => null];
         }
         if ((bool) $this->get('cod_enabled', false)) {
-            $methods[] = ['key' => 'cash_on_delivery', 'label' => 'الدفع عند الاستلام', 'instructions' => null];
+            $methods[] = ['key' => 'cash_on_delivery', 'label' => 'الدفع عند الاستلام', 'instructions' => 'ادفع نقدًا أو بالبطاقة عند استلام طلبك.'];
         }
         if ((bool) $this->get('bank_transfer_enabled', false)) {
             $methods[] = [
@@ -234,13 +234,13 @@ class StoreSettings
 
         if (app()->environment('production') && $bool('demo_commerce_enabled')) {
             throw ValidationException::withMessages([
-                'demo_commerce_enabled' => 'وضع تجربة الشراء محجوب في الإنتاج دائمًا؛ هو لمعاينة المالك محليًا فقط.',
+                'demo_commerce_enabled' => 'وضع العرض محجوب في الإنتاج.',
             ]);
         }
 
         if (app()->environment('production') && $bool('fake_payment_enabled')) {
             throw ValidationException::withMessages([
-                'fake_payment_enabled' => 'الدفع التجريبي محجوب في الإنتاج دائمًا؛ هو للتطوير والاختبار فقط.',
+                'fake_payment_enabled' => 'الدفع الإلكتروني محجوب في الإنتاج حتى اعتماد مزود دفع.',
             ]);
         }
 

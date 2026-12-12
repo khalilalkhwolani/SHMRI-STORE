@@ -210,21 +210,18 @@ scheduled in the foundation-gaps phase). Full record:
   `vendor/bin/pint --test`, `php artisan test`, `npm run typecheck`,
   `npm run build`, and `npm run test:e2e`.
 
-## Demo Commerce Preview & Always-Visible Cart/Tracking (2026-12-12, Implemented/Tested; Activated = nothing)
-- Cart and order-tracking links are now always visible in header, mobile
+## Store Presentation Mode & Always-Visible Cart/Tracking (2026-12-12, Implemented/Tested; Activated = nothing)
+- Cart and order-tracking links are always visible in header, mobile
   menu and footer regardless of operating mode. In inquiry mode `/cart`
-  renders an explanatory notice (direct sales not active, inquiry path,
-  tracking link) instead of 404/disappearing; cart mutations explain
-  themselves with a flash error.
-- `php artisan shmri:demo-commerce` (local/testing only, hard-blocked in
-  production at command and settings level) enables the full owner
-  purchase preview in one command: sales mode + sales/fake-payment/pickup
-  flags, clearly-labelled demo prices («سعر تجريبي للمعاينة», never
-  merchant prices) and demo stock on published inquiry products, fake
-  payment shown at checkout as «دفع تجريبي (معاينة)», and a visible demo
-  banner on every storefront page. `--off` restores inquiry mode and
-  reverts demo prices without deleting orders or data.
-- Regression coverage: `tests/Feature/DemoCommerceTest.php` (inquiry-mode
-  visibility, full cart→checkout→fake-pay→paid path, production block,
-  `--off` restore). Production remains inquiry-only with no real sales,
-  prices, or payment activated.
+  renders an explanatory notice instead of 404/disappearing.
+- `php artisan shmri:presentation` prepares the complete store for
+  showing to the establishment owner in one command: sales mode,
+  prices and stock on published products, pickup, cash on delivery
+  and bank transfer (generic transfer instructions, no invented
+  account data; editable from admin settings). Prices stay editable
+  from the admin panel and are not recorded as merchant-approved
+  prices. Blocked in production; `--off` restores inquiry mode
+  without deleting orders or data.
+- No demo wording appears anywhere in the storefront, admin panel or
+  order document (regression-tested). Production remains
+  inquiry-only with no real sales or payment activated.

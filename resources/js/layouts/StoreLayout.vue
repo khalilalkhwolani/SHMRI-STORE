@@ -83,27 +83,21 @@ watch(() => page.url, () => {
     </Head>
 
     <div class="site-shell" dir="rtl">
-        <div v-if="ownerPreview" class="owner-preview-bar" role="region" aria-label="وضع معاينة المالك">
+        <div v-if="ownerPreview" class="owner-preview-bar" role="region" aria-label="وضع المالك الخاص">
             <div class="container owner-preview-bar__inner">
                 <span class="owner-preview-bar__label">
                     <StoreIcon name="eye" :size="16" />
-                    <span>وضع معاينة المالك الخاصة — يعرض المنتجات قيد المراجعة مع صورها الحقيقية (غير مرئي للزوار)</span>
+                    <span>وضع المالك الخاص — يعرض المنتجات قيد المراجعة مع صورها الحقيقية (غير مرئي للزوار)</span>
                 </span>
                 <div class="owner-preview-bar__actions">
                     <a href="/admin/products" class="owner-preview-bar__btn">إدارة المنتجات</a>
                     <button type="button" class="owner-preview-bar__btn owner-preview-bar__btn--ghost" @click="exitOwnerPreview">
-                        إنهاء المعاينة
+                        إنهاء
                     </button>
                 </div>
             </div>
         </div>
 
-        <div v-if="store.demoCommerce" class="demo-commerce-bar" role="region" aria-label="وضع تجربة الشراء">
-            <div class="container demo-commerce-bar__inner">
-                <StoreIcon name="alert-circle" :size="16" />
-                <span><strong>وضع تجربة الشراء (معاينة المالك):</strong> الأسعار والمخزون والدفع تجريبية موسومة — لا بيع حقيقي ولا تحصيل مبلغ.</span>
-            </div>
-        </div>
 
         <div class="top-strip">
             <div class="container top-strip__inner">

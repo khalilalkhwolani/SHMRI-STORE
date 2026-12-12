@@ -37,7 +37,7 @@ class AdminPanelProvider extends PanelProvider
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')
             ->pages([Dashboard::class])
             ->navigationItems([
-                NavigationItem::make('معاينة المتجر للمالك')
+                NavigationItem::make('عرض المتجر')
                     ->url(fn (): string => route('owner-preview.enter'), shouldOpenInNewTab: true)
                     ->icon('heroicon-o-eye')
                     ->group('الكتالوج')

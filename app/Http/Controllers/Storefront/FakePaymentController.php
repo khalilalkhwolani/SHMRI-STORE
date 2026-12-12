@@ -67,8 +67,8 @@ class FakePaymentController
 
         return redirect()->route('orders.show', $attempt->order->public_reference)
             ->with('success', $processed->status === 'succeeded'
-                ? 'تم الدفع التجريبي بنجاح.'
-                : 'لم يكتمل الدفع التجريبي؛ راجع حالة الطلب.')
+                ? 'تم الدفع بنجاح.'
+                : 'لم يكتمل الدفع؛ راجع حالة الطلب.')
             ->with('guest_token_once', $request->session()->get('guest_token_once'));
     }
 }

@@ -81,6 +81,29 @@ class Order extends Model
         'paid_late_review' => 'دفع متأخر — يحتاج مراجعة إدارية',
     ];
 
+    public const PAYMENT_METHOD_LABELS = [
+        'cash_on_delivery' => 'الدفع عند الاستلام',
+        'bank_transfer' => 'تحويل بنكي',
+        'fake' => 'الدفع الإلكتروني',
+    ];
+
+    public function paymentMethodLabel(): string
+    {
+        return self::PAYMENT_METHOD_LABELS[$this->payment_method] ?? (string) $this->payment_method;
+    }
+
+    public function paymentLabel(): string
+    {
+        if ($this->payment_status === 'unpaid' && $this->payment_method === 'cash_on_delivery') {
+            return 'الدفع عند الاستلام';
+        }
+        if ($this->payment_status === 'unpaid' && $this->payment_method === 'bank_transfer') {
+            return 'بانتظار التحويل';
+        }
+
+        return self::PAYMENT_LABELS[$this->payment_status] ?? $this->payment_status;
+    }
+
     public const FULFILLMENT_LABELS = [
         'unfulfilled' => 'لم يُجهَّز بعد',
         'preparing' => 'قيد التجهيز',
