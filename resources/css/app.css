@@ -237,6 +237,28 @@ svg {
    Owner Preview Bar & Top Strip & Header
    ========================================================================== */
 
+.demo-commerce-bar {
+    background: #FEF3C7;
+    color: #92400E;
+    border-bottom: 1px solid #F59E0B;
+    font-size: 13px;
+    font-weight: 600;
+}
+.demo-commerce-bar__inner {
+    min-height: 42px;
+    padding-block: 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.product-card__demo-price {
+    display: block;
+    color: #B45309;
+    font-size: 11px;
+    font-weight: 700;
+}
+
 .owner-preview-bar {
     background: #1B2A22;
     color: #FEF3C7;

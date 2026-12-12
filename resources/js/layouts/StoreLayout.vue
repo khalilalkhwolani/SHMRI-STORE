@@ -34,6 +34,7 @@ const store = computed<StoreInfo>(() => page.props.store ?? {
     currency: 'SAR',
     mode: 'inquiry',
     salesEnabled: false,
+    demoCommerce: false,
     inquiryEnabled: true,
     contact: { phone: null, email: null, address: null },
 });
@@ -97,6 +98,13 @@ watch(() => page.url, () => {
             </div>
         </div>
 
+        <div v-if="store.demoCommerce" class="demo-commerce-bar" role="region" aria-label="وضع تجربة الشراء">
+            <div class="container demo-commerce-bar__inner">
+                <StoreIcon name="alert-circle" :size="16" />
+                <span><strong>وضع تجربة الشراء (معاينة المالك):</strong> الأسعار والمخزون والدفع تجريبية موسومة — لا بيع حقيقي ولا تحصيل مبلغ.</span>
+            </div>
+        </div>
+
         <div class="top-strip">
             <div class="container top-strip__inner">
                 <span class="top-strip__tagline">
@@ -143,13 +151,13 @@ watch(() => page.url, () => {
                         <StoreIcon name="message" :size="16" />
                         <span>تواصل معنا</span>
                     </Link>
-                    <span v-if="store.salesEnabled && store.inquiryEnabled !== false" class="header-actions__divider" aria-hidden="true"></span>
-                    <Link v-if="store.salesEnabled" href="/cart" class="header-cta header-cta--cart">
+                    <span class="header-actions__divider" aria-hidden="true"></span>
+                    <Link href="/cart" class="header-cta header-cta--cart">
                         <StoreIcon name="cart" :size="17" />
                         <span>السلة</span>
                         <span class="header-cart-badge numeric">{{ page.props.cartCount ?? 0 }}</span>
                     </Link>
-                    <Link v-if="store.salesEnabled" href="/orders/track" class="header-cta header-cta--subtle">
+                    <Link href="/orders/track" class="header-cta header-cta--subtle">
                         <StoreIcon name="truck" :size="16" />
                         <span>تتبع طلب</span>
                     </Link>
@@ -214,14 +222,12 @@ watch(() => page.url, () => {
                 >
                     المنتجات
                 </Link>
-                <template v-if="store.salesEnabled">
-                    <Link href="/cart" :class="{ active: currentUrl === '/cart' }" @click="mobileOpen = false">
-                        سلة التسوق <span v-if="page.props.cartCount">({{ page.props.cartCount }})</span>
-                    </Link>
-                    <Link href="/orders/track" :class="{ active: currentUrl === '/orders/track' }" @click="mobileOpen = false">
-                        تتبع الطلب
-                    </Link>
-                </template>
+                <Link href="/cart" :class="{ active: currentUrl === '/cart' }" @click="mobileOpen = false">
+                    سلة التسوق <span v-if="page.props.cartCount">({{ page.props.cartCount }})</span>
+                </Link>
+                <Link href="/orders/track" :class="{ active: currentUrl === '/orders/track' }" @click="mobileOpen = false">
+                    تتبع الطلب
+                </Link>
                 <Link href="/about" :class="{ active: currentUrl === '/about' }" @click="mobileOpen = false">من نحن</Link>
                 <Link href="/contact" :class="{ active: currentUrl === '/contact' }" @click="mobileOpen = false">تواصل معنا</Link>
             </nav>
@@ -268,7 +274,8 @@ watch(() => page.url, () => {
                     <h3>روابط سريعة</h3>
                     <Link href="/">الرئيسية</Link>
                     <Link href="/products">جميع المنتجات</Link>
-                    <Link v-if="store.salesEnabled" href="/orders/track">تتبع الطلب</Link>
+                    <Link href="/cart">سلة التسوق</Link>
+                    <Link href="/orders/track">تتبع الطلب</Link>
                     <Link href="/about">من نحن</Link>
                     <Link href="/contact">تواصل معنا</Link>
                     <Link v-for="policy in policyPages" :key="`p-${policy.id}`" :href="`/policies/${policy.slug}`">

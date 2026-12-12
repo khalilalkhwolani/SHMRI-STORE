@@ -36,6 +36,7 @@ class HandleInertiaRequests extends Middleware
                 'currency' => $values['currency'],
                 'mode' => $values['mode'],
                 'salesEnabled' => $settings->salesEnabled(),
+                'demoCommerce' => $settings->demoCommerceEnabled(),
                 'inquiryEnabled' => $settings->inquiryEnabled(),
                 'contact' => [
                     'phone' => $values['contact_phone'],

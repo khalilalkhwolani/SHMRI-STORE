@@ -75,6 +75,7 @@ export type StoreInfo = {
     currency?: string;
     mode?: string;
     salesEnabled?: boolean;
+    demoCommerce?: boolean;
     inquiryEnabled?: boolean;
     legalName?: string | null;
     contact?: {

@@ -7,7 +7,7 @@ import type { CartData } from '../../types/store';
 import { formatMoney } from '../../utils/store';
 
 defineOptions({ layout: StoreLayout });
-defineProps<{ cart: CartData }>();
+defineProps<{ cart: CartData; salesEnabled?: boolean }>();
 
 function setQuantity(productId: number, quantity: number) {
     router.patch(`/cart/${productId}`, { quantity }, { preserveScroll: true });
@@ -41,6 +41,16 @@ function clear() {
 
     <section class="section-block">
         <div class="container">
+            <div v-if="salesEnabled === false" class="commerce-alert" role="alert" style="margin-bottom: 20px;">
+                <StoreIcon name="alert-circle" :size="18" />
+                <span>
+                    <strong>الشراء المباشر غير مفعّل حاليًا.</strong>
+                    المتجر يعمل الآن بوضع الكتالوج والاستفسار، فلا يمكن إتمام طلب شراء من السلة.
+                    تصفح المنتجات وأرسل استفسارك، أو تتبع طلبًا قائمًا من
+                    <Link href="/orders/track">صفحة تتبع الطلب</Link>.
+                </span>
+            </div>
+
             <div v-if="!cart.lines.length" class="empty-catalog">
                 <div class="empty-icon"><StoreIcon name="cart" :size="26" /></div>
                 <h2>سلة التسوق فارغة</h2>
@@ -134,7 +144,7 @@ function clear() {
                         </dl>
                         <p class="commerce-muted">تُحسب رسوم التوصيل والضريبة (إن كانت مهيأة ومفعلة) وتُعرض قبل تأكيد الطلب.</p>
                         <div class="commerce-summary__actions">
-                            <Link v-if="!cart.has_issues" href="/checkout" class="button button-primary">
+                            <Link v-if="!cart.has_issues && salesEnabled !== false" href="/checkout" class="button button-primary">
                                 <span>إتمام الشراء كضيف</span>
                                 <StoreIcon name="arrow-left" :size="16" />
                             </Link>

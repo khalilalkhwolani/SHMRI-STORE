@@ -94,10 +94,15 @@ it('cart accepts only published fixed-price products and revalidates server-side
         ->assertSessionHasErrors('quantity');
 });
 
-it('cart and checkout are unavailable while sales are disabled', function (): void {
+it('cart stays visible with an explanation while sales are disabled, checkout stays closed', function (): void {
     $product = purchasable();
-    $this->get('/cart')->assertNotFound();
-    $this->post('/cart', ['product_id' => $product->id])->assertNotFound();
+    // Owner requirement: cart/tracking never disappear; the cart page
+    // explains inquiry mode, adding explains itself, checkout stays 404.
+    $this->get('/cart')->assertOk();
+    $this->get('/orders/track')->assertOk();
+    $this->post('/cart', ['product_id' => $product->id])
+        ->assertRedirect()
+        ->assertSessionHas('error');
     $this->get('/checkout')->assertNotFound();
 });
 
@@ -502,7 +507,7 @@ it('fake payment and sales are hard-blocked in production', function (): void {
             ->toThrow(ValidationException::class);
         expect(fn () => app(StoreSettings::class)->update(['fake_payment_enabled' => true]))
             ->toThrow(ValidationException::class);
-        $this->get('/cart')->assertNotFound();
+        $this->get('/cart')->assertOk(); // visible + explanatory even in production inquiry mode
         $this->get("/payments/fake/{$attempt->provider_reference}")->assertStatus(302); // validation redirect, never the page
     } finally {
         app()->detectEnvironment(fn (): string => 'testing');

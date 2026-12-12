@@ -26,7 +26,7 @@ class StoreSettings
     private const BOOLEAN_KEYS = [
         'sales_enabled', 'pickup_enabled', 'delivery_enabled', 'tax_enabled',
         'prices_include_tax', 'fake_payment_enabled', 'cod_enabled',
-        'bank_transfer_enabled',
+        'bank_transfer_enabled', 'demo_commerce_enabled',
     ];
 
     /** @var list<string> */
@@ -63,6 +63,7 @@ class StoreSettings
             'guest_token_expiry_days' => 30,
             'cart_max_quantity' => 999,
             'fake_payment_enabled' => false, // development/testing only
+            'demo_commerce_enabled' => false, // local owner demo only, never production
             'cod_enabled' => false,
             'bank_transfer_enabled' => false,
             'bank_transfer_instructions' => null,
@@ -145,6 +146,12 @@ class StoreSettings
         return $this->mode() === 'sales' && (bool) $this->get('sales_enabled', false);
     }
 
+    /** Owner demo-commerce preview: local/testing only, hard-blocked in production. */
+    public function demoCommerceEnabled(): bool
+    {
+        return ! app()->environment('production') && (bool) $this->get('demo_commerce_enabled', false);
+    }
+
     /** Fake payment provider: development/testing only, hard-blocked in production. */
     public function fakePaymentEnabled(): bool
     {
@@ -187,7 +194,7 @@ class StoreSettings
     {
         $methods = [];
         if ($this->fakePaymentEnabled()) {
-            $methods[] = ['key' => 'fake', 'label' => 'دفع تجريبي (بيئة تطوير فقط)', 'instructions' => null];
+            $methods[] = ['key' => 'fake', 'label' => $this->demoCommerceEnabled() ? 'دفع تجريبي (معاينة)' : 'دفع تجريبي (بيئة تطوير فقط)', 'instructions' => $this->demoCommerceEnabled() ? 'وضع تجربة للمالك: لا يُحصَّل أي مبلغ حقيقي.' : null];
         }
         if ((bool) $this->get('cod_enabled', false)) {
             $methods[] = ['key' => 'cash_on_delivery', 'label' => 'الدفع عند الاستلام', 'instructions' => null];
@@ -222,6 +229,12 @@ class StoreSettings
         if (app()->environment('production') && $bool('sales_enabled')) {
             throw ValidationException::withMessages([
                 'sales_enabled' => 'تفعيل البيع المباشر في الإنتاج محجوب حتى اكتمال بوابة الامتثال واعتماد بيانات المؤسسة.',
+            ]);
+        }
+
+        if (app()->environment('production') && $bool('demo_commerce_enabled')) {
+            throw ValidationException::withMessages([
+                'demo_commerce_enabled' => 'وضع تجربة الشراء محجوب في الإنتاج دائمًا؛ هو لمعاينة المالك محليًا فقط.',
             ]);
         }
 
