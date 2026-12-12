@@ -119,6 +119,12 @@ class CheckoutService
         }
 
         $methodKeys = array_column($this->settings->paymentMethods(), 'key');
+        // Internal test double: accepted only inside the automated test
+        // environment when explicitly enabled there. In local/production
+        // customer flows an unconfigured electronic method is rejected.
+        if (app()->environment('testing') && $this->settings->fakePaymentEnabled()) {
+            $methodKeys[] = 'fake';
+        }
         if (! in_array($data['payment_method'] ?? '', $methodKeys, true)) {
             throw ValidationException::withMessages(['payment_method' => 'طريقة دفع غير متاحة حاليًا.']);
         }

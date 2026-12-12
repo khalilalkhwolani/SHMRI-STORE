@@ -242,10 +242,12 @@ class StoreSettings
         if (app()->environment('production')) {
             return [];
         }
+        // The fake provider is an internal test double only: it is never
+        // offered to customers as electronic payment. An electronic method
+        // appears here only when a real, merchant-approved provider is
+        // configured (none is yet) — until then checkout offers cash on
+        // delivery and bank transfer only.
         $methods = [];
-        if ($this->fakePaymentEnabled()) {
-            $methods[] = ['key' => 'fake', 'label' => 'الدفع الإلكتروني', 'instructions' => null];
-        }
         if ((bool) $this->get('cod_enabled', false)) {
             $methods[] = ['key' => 'cash_on_delivery', 'label' => 'الدفع عند الاستلام', 'instructions' => 'ادفع نقدًا أو بالبطاقة عند استلام طلبك.'];
         }

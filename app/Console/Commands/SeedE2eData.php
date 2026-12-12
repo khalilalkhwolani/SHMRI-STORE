@@ -87,7 +87,7 @@ class SeedE2eData extends Command
             'cod_enabled' => true,
             'bank_transfer_enabled' => true,
             'bank_transfer_instructions' => 'حوّل المبلغ ثم أرسل إشعار التحويل لفريق المؤسسة.',
-            'fake_payment_enabled' => true,
+            'fake_payment_enabled' => false,
             'demo_commerce_enabled' => false,
         ]);
 

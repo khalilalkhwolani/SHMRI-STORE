@@ -515,6 +515,28 @@ it('fake payment and sales are hard-blocked in production', function (): void {
     }
 });
 
+it('electronic payment is never offered or accepted without an approved provider', function (): void {
+    enableSales(['fake_payment_enabled' => true, 'cod_enabled' => true, 'bank_transfer_enabled' => true]);
+
+    // Customer-facing list: cash on delivery + bank transfer only, even
+    // with the internal test provider switched on.
+    expect(array_column(app(StoreSettings::class)->paymentMethods(), 'key'))
+        ->toBe(['cash_on_delivery', 'bank_transfer']);
+
+    // Server-side: outside the automated test environment an order with
+    // the unconfigured electronic method is rejected.
+    $product = purchasable();
+    $session = sessionWithCart($product, 1);
+    app()->detectEnvironment(fn (): string => 'local');
+    try {
+        expect(fn () => app(CheckoutService::class)->placeOrder(
+            $session, checkoutPayload(['payment_method' => 'fake']), 'k-'.uniqid()
+        ))->toThrow(ValidationException::class);
+    } finally {
+        app()->detectEnvironment(fn (): string => 'testing');
+    }
+});
+
 // ---------- Admin ----------
 
 it('order admin permissions: staff view/prepare only, owner/admin manage, audited', function (): void {

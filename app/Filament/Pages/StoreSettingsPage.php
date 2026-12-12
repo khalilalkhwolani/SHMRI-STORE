@@ -107,8 +107,8 @@ class StoreSettingsPage extends Page
                     Toggle::make('bank_transfer_enabled')->label('التحويل البنكي')
                         ->helperText('قرار تجاري للمؤسسة؛ يتطلب بيانات حساب معتمدة في التعليمات.'),
                     Textarea::make('bank_transfer_instructions')->label('تعليمات التحويل البنكي المعتمدة')->rows(3),
-                    Toggle::make('fake_payment_enabled')->label('الدفع الإلكتروني')
-                        ->helperText('يبقى محجوبًا في الإنتاج حتى اعتماد مزود دفع.'),
+                    Toggle::make('fake_payment_enabled')->label('مزود دفع للاختبار الداخلي')
+                        ->helperText('لا يظهر للعميل في إتمام الشراء إطلاقًا؛ الدفع الإلكتروني للعميل يتطلب مزودًا حقيقيًا معتمدًا من المؤسسة.'),
                 ])->columns(2),
                 Section::make('الضريبة والفوترة (معلقة حتى بيانات المؤسسة وZATCA)')->schema([
                     Toggle::make('tax_enabled')->label('تفعيل الضريبة')
