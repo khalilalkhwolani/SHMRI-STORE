@@ -172,3 +172,27 @@ scheduled in the foundation-gaps phase). Full record:
   enabled in CI once the owner adds the prepared `ci.yml` via the GitHub
   web UI (workflow push is permission-blocked for the app).
 - No merge to `main`, no publishing, no real sales activation.
+
+## Real catalog + storefront redesign (2026-12-12, Implemented/Tested locally)
+- Root cause of demo data in the owner's storefront: demo records seeded
+  earlier (explicit demo seed / `STORE_SEED_DEMO=true` + `db:seed`) stayed
+  published forever, while the 10 real photo products were hidden drafts in
+  inactive categories and their photo binaries are not in the repository.
+- `DatabaseSeeder` is now intentionally empty in every environment, even
+  with `STORE_SEED_DEMO=true`. Demo data runs only on explicit request
+  (`php artisan db:seed --class=DemoDataSeeder`, local/testing only).
+  `php artisan shmri:remove-demo-data` removes leftover DEMO records.
+- `shmri:import-initial-catalog --publish` publishes the imported products
+  and activates their categories (inquiry price, no invented stock/price);
+  default remains draft. Existing products keep owner-edited fields; only
+  status and import-generated draft labels change. Verified locally with
+  the owner's 10 photos: 10 published products, 6 active categories, no
+  demo records in the storefront.
+- Storefront redesign within the SHMRI green identity: dark hero with a
+  collage of real catalog photos, photo category tiles, cleaner product
+  cards with inquiry CTA, elegant brand placeholder (no cartoon), temporary
+  DRAFT/DEMO SKUs hidden publicly, inquiry availability wording without
+  stock claims. Search/filter/cart/inquiry unchanged.
+- Owner one-liner (Laragon, photos copied with original WhatsApp names into
+  `initial-photos` inside the project):
+  `php artisan shmri:remove-demo-data; php artisan shmri:import-initial-catalog --path="initial-photos" --publish`

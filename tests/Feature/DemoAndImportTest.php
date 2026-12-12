@@ -18,22 +18,36 @@ it('seeds labelled demo data idempotently outside production', function (): void
         ->and(Category::query()->where('slug', 'demo-category')->count())->toBe(1);
 });
 
-it('blocks demo seeding in production and keeps it off by default', function (): void {
+it('never seeds demo data from DatabaseSeeder, even with the flag on', function (): void {
+    // Regression: an owner machine with STORE_SEED_DEMO=true showed the
+    // demo category/products in the storefront. DatabaseSeeder must stay
+    // empty in every environment; demo is explicit-class only.
+    config(['store.seed_demo' => true]);
+    (new DatabaseSeeder)->run();
+
+    expect(Product::query()->count())->toBe(0)
+        ->and(Category::query()->count())->toBe(0);
+
     app()->detectEnvironment(fn (): string => 'production');
     try {
         expect(fn () => (new DemoDataSeeder)->run())->toThrow(RuntimeException::class);
-
-        config(['store.seed_demo' => true]);
         (new DatabaseSeeder)->run();
         expect(Product::query()->count())->toBe(0);
     } finally {
         app()->detectEnvironment(fn (): string => 'testing');
         config(['store.seed_demo' => false]);
     }
+});
 
-    // Flag off: DatabaseSeeder seeds nothing even in testing.
-    (new DatabaseSeeder)->run();
-    expect(Product::query()->count())->toBe(0);
+it('removes leftover demo data with shmri:remove-demo-data', function (): void {
+    (new DemoDataSeeder)->run();
+    expect(Product::query()->published()->count())->toBe(2);
+
+    $this->artisan('shmri:remove-demo-data')->assertSuccessful();
+
+    expect(Product::withTrashed()->where('sku', 'like', 'DEMO-%')->count())->toBe(0)
+        ->and(Category::withTrashed()->where('slug', 'demo-category')->count())->toBe(0);
+    $this->get('/products')->assertOk()->assertDontSee('تصنيف تجريبي');
 });
 
 function makeImportFixture(): array
@@ -114,4 +128,45 @@ it('refuses the initial import in production without explicit confirmation', fun
     }
 
     expect(Product::query()->count())->toBe(0);
+});
+
+it('publishes imported products and activates categories with --publish', function (): void {
+    Storage::fake('public');
+    Storage::fake('local');
+    [$dir, $manifest] = makeImportFixture();
+
+    $this->artisan('shmri:import-initial-catalog', ['--path' => $dir, '--manifest' => $manifest, '--publish' => true])
+        ->assertSuccessful();
+
+    $product = Product::query()->where('sku', 'DRAFT-IMG-T1')->firstOrFail();
+    expect($product->status)->toBe('published')
+        ->and($product->published_at)->not->toBeNull()
+        ->and($product->price_type)->toBe('inquiry')
+        ->and($product->price)->toBeNull()
+        ->and($product->stock_quantity)->toBe(0)
+        ->and($product->category->is_active)->toBeTrue();
+
+    $this->get('/products')->assertOk()->assertSee('draft-one', false);
+    $this->get('/products/draft-one')->assertOk();
+});
+
+it('publishes existing drafts without overwriting owner edits', function (): void {
+    Storage::fake('public');
+    Storage::fake('local');
+    [$dir, $manifest] = makeImportFixture();
+
+    // Default import: drafts. Owner then edits name and price.
+    $this->artisan('shmri:import-initial-catalog', ['--path' => $dir, '--manifest' => $manifest])
+        ->assertSuccessful();
+    Product::query()->where('sku', 'DRAFT-IMG-T1')->firstOrFail()
+        ->update(['name' => 'اسم عدّله المالك', 'price' => '25.00', 'price_type' => 'fixed']);
+
+    $this->artisan('shmri:import-initial-catalog', ['--path' => $dir, '--manifest' => $manifest, '--publish' => true])
+        ->assertSuccessful();
+
+    $product = Product::query()->where('sku', 'DRAFT-IMG-T1')->firstOrFail();
+    expect($product->status)->toBe('published')
+        ->and($product->name)->toBe('اسم عدّله المالك')
+        ->and((string) $product->price)->toBe('25.00')
+        ->and($product->category->is_active)->toBeTrue();
 });

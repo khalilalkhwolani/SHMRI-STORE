@@ -1,13 +1,17 @@
-ابدأ من هنا — SHMRI Store V1
+ابدأ من هنا — SHMRI Store
 
 1) افتح PowerShell داخل مجلد المشروع.
 2) افحص البيئة: .\scripts\check-environment.ps1
 3) أنشئ دور قاعدة البيانات shmri_app وقاعدتي shmri_store وshmri_test من pgAdmin باستخدام database/local-setup.sql بعد استبدال كلمة المرور الوهمية.
 4) انسخ .env.example إلى .env واضبط DB_USERNAME وDB_PASSWORD. اترك DB_HOST=127.0.0.1.
 5) شغّل: .\scripts\setup.ps1
-6) شغّل php artisan serve في نافذة، وnpm run dev في نافذة PowerShell ثانية.
-7) افتح http://127.0.0.1:8000 والمتجر الإداري http://127.0.0.1:8000/admin
+6) لعرض منتجات المؤسسة الحقيقية بصورها: انسخ صور المنتجات العشر بأسمائها الأصلية إلى مجلد initial-photos داخل المشروع، ثم شغّل هذا السطر الواحد:
+   php artisan shmri:remove-demo-data; php artisan shmri:import-initial-catalog --path="initial-photos" --publish
+   هذا يحذف أي بيانات تجريبية متبقية وينشر المنتجات العشرة بتصنيفاتها بسعر استفسار.
+   ملاحظة: البيانات التجريبية لا تُبذر افتراضياً أبداً.
+7) شغّل php artisan serve في نافذة، وnpm run dev في نافذة PowerShell ثانية.
+8) افتح http://127.0.0.1:8000 والمتجر الإداري http://127.0.0.1:8000/admin
 
 لا يحتاج هذا الإصدار إلى Docker Desktop.
-مهم: V1 حاليًا كتالوج + استفسارات + إدارة. لا يحتوي بعد على Checkout أو طلبات شراء أو دفع أو شحن أو فوترة ضريبية.
+الوضع الافتراضي: كتالوج + استفسارات. البيع الحقيقي غير مفعّل إنتاجياً.
 راجع README-AR.md قبل التشغيل.

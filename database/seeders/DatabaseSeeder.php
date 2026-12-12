@@ -8,12 +8,12 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        // No invented company data is seeded by default.
+        // Intentionally empty. No invented company data and no demo data is
+        // seeded by default in any environment — not even when
+        // STORE_SEED_DEMO=true. Demo data exists only on explicit request:
+        //   php artisan db:seed --class=DemoDataSeeder   (local/testing only)
         // Create the first administrator with: php artisan shmri:create-admin
-        // Labelled demo data runs only when explicitly enabled outside
-        // production (STORE_SEED_DEMO=true in local/testing).
-        if (config('store.seed_demo') && app()->environment(['local', 'testing'])) {
-            $this->call(DemoDataSeeder::class);
-        }
+        // Import the real initial catalog with:
+        //   php artisan shmri:import-initial-catalog --path=<photos> --publish
     }
 }

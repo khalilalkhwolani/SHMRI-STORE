@@ -13,8 +13,13 @@ use Illuminate\Support\Facades\Storage;
  * Imports the initial draft catalog from owner-provided product photos.
  *
  * Safety contract:
- * - Creates DRAFT products only (inquiry price, unknown stock = 0, temporary
- *   DRAFT-IMG-* SKU). Nothing is published and no price/spec is invented.
+ * - Default: creates DRAFT products only (inquiry price, unknown stock = 0,
+ *   temporary DRAFT-IMG-* SKU). Nothing is published and no price/spec is
+ *   invented.
+ * - With explicit --publish: the imported products are published and their
+ *   categories activated, still inquiry-priced with no invented stock.
+ *   Existing products keep every owner-edited field; only status changes
+ *   and import-generated draft labels are cleaned.
  * - Idempotent by the temporary SKU key and CREATE-ONLY: re-running never
  *   duplicates products or categories and never overwrites an existing
  *   product, its images, or the stored image files — owner edits to a
@@ -31,9 +36,10 @@ class ImportInitialCatalog extends Command
     protected $signature = 'shmri:import-initial-catalog
         {--path= : Folder containing the product photos (default: STORE_INITIAL_CATALOG_PATH)}
         {--manifest= : Manifest JSON path (default: database/seeders/data/initial-catalog.json)}
+        {--publish : Publish imported products and activate their categories (inquiry price, no invented stock)}
         {--confirm-production : Explicitly allow running in production}';
 
-    protected $description = 'Import initial draft products from local product photos (drafts only, idempotent)';
+    protected $description = 'Import initial products from local product photos (draft by default, --publish to publish, idempotent)';
 
     public function handle(): int
     {
@@ -60,8 +66,10 @@ class ImportInitialCatalog extends Command
 
         $created = 0;
         $skipped = 0;
+        $published = 0;
+        $publish = (bool) $this->option('publish');
 
-        DB::transaction(function () use ($manifest, $path, &$created, &$skipped): void {
+        DB::transaction(function () use ($manifest, $path, $publish, &$created, &$skipped, &$published): void {
             $categories = [];
             foreach ($manifest['categories'] ?? [] as $categoryData) {
                 $categories[$categoryData['slug']] = Category::query()->firstOrCreate(
@@ -72,17 +80,33 @@ class ImportInitialCatalog extends Command
                         'sort_order' => $categoryData['sort_order'] ?? 0,
                         // Inactive until the owner reviews: published products in
                         // an inactive category stay hidden from visitors.
-                        'is_active' => false,
+                        'is_active' => $publish,
                     ],
                 );
+
+                if ($publish && ! $categories[$categoryData['slug']]->is_active) {
+                    $categories[$categoryData['slug']]->update(['is_active' => true]);
+                }
             }
 
             foreach ($manifest['products'] as $item) {
                 // Create-only: an existing product (draft or not, trashed or
-                // not) is the owner's record now; skip before touching any
-                // product field or image file.
-                if (Product::withTrashed()->where('sku', $item['key'])->exists()) {
-                    $skipped++;
+                // not) is the owner's record now; never rewrite its fields
+                // or image files. With --publish only the status changes
+                // (plus cleaning import-generated draft labels that the
+                // owner has not edited).
+                $existing = Product::withTrashed()->where('sku', $item['key'])->first();
+                if ($existing !== null) {
+                    if ($publish && $existing->deleted_at === null && $existing->status !== 'published') {
+                        $existing->update([
+                            ...$this->cleanedDraftLabels($existing, $item),
+                            'status' => 'published',
+                            'published_at' => $existing->published_at ?? now(),
+                        ]);
+                        $published++;
+                    } else {
+                        $skipped++;
+                    }
 
                     continue;
                 }
@@ -103,35 +127,88 @@ class ImportInitialCatalog extends Command
                     continue;
                 }
 
+                $specifications = $item['specifications'] ?? null;
+                if ($publish && is_array($specifications)) {
+                    unset($specifications['حالة البيانات']);
+                    $specifications = $specifications === [] ? null : $specifications;
+                }
+
                 $attributes = [
                     'category_id' => $categories[$item['category']]->id ?? null,
-                    'name' => $item['name'],
+                    'name' => $publish ? $this->publishedName($item['name']) : $item['name'],
                     'slug' => $item['slug'],
-                    'short_description' => 'مسودة أولية من صورة منتج — السعر والمواصفات والكمية تحتاج اعتماد المالك قبل النشر.',
-                    'specifications' => $item['specifications'] ?? null,
-                    'unit_label' => 'وحدة للمراجعة',
+                    'short_description' => $publish
+                        ? 'منتج من كتالوج مؤسسة سعود الشمري للبلاستيك — السعر والكمية ووحدة البيع تُؤكد عند الاستفسار.'
+                        : 'مسودة أولية من صورة منتج — السعر والمواصفات والكمية تحتاج اعتماد المالك قبل النشر.',
+                    'specifications' => $specifications,
+                    'unit_label' => 'حسب الاستفسار',
                     'price' => null,
                     'currency' => 'SAR',
                     'price_type' => 'inquiry',
                     'image_path' => $imagePath,
-                    'status' => 'draft',
-                    'published_at' => null,
+                    'status' => $publish ? 'published' : 'draft',
+                    'published_at' => $publish ? now() : null,
                 ];
 
                 Product::query()->create([...$attributes, 'sku' => $item['key'], 'stock_quantity' => 0]);
                 $created++;
+                if ($publish) {
+                    $published++;
+                }
             }
         });
 
         app(AuditLogger::class)->log('catalog.initial_import', null, null, [
             'created' => $created,
-            'updated' => 0,
+            'published' => $published,
             'skipped' => $skipped,
+            'publish' => $publish,
         ]);
 
-        $this->info("اكتمل الاستيراد: {$created} مسودة جديدة، {$skipped} متخطاة. كلها مسودات غير منشورة.");
+        if ($publish) {
+            $this->info("اكتمل الاستيراد والنشر: {$created} منتج جديد، {$published} منشور بسعر استفسار، {$skipped} متخطاة. التصنيفات مفعّلة.");
+        } else {
+            $this->info("اكتمل الاستيراد: {$created} مسودة جديدة، {$skipped} متخطاة. كلها مسودات غير منشورة.");
+        }
 
         return self::SUCCESS;
+    }
+
+    private function publishedName(string $name): string
+    {
+        return trim(str_replace('(مسودة للمراجعة)', '', $name));
+    }
+
+    /**
+     * Clean only import-generated draft labels the owner has not edited.
+     * Any owner-edited name/description/unit/specification is preserved.
+     *
+     * @param  array<string, mixed>  $item
+     * @return array<string, mixed>
+     */
+    private function cleanedDraftLabels(Product $product, array $item): array
+    {
+        $changes = [];
+
+        if ($product->name === $item['name']) {
+            $changes['name'] = $this->publishedName($item['name']);
+        }
+
+        if ($product->short_description === 'مسودة أولية من صورة منتج — السعر والمواصفات والكمية تحتاج اعتماد المالك قبل النشر.') {
+            $changes['short_description'] = 'منتج من كتالوج مؤسسة سعود الشمري للبلاستيك — السعر والكمية ووحدة البيع تُؤكد عند الاستفسار.';
+        }
+
+        if (in_array($product->unit_label, ['وحدة للمراجعة', 'وحدة البيع للمراجعة'], true)) {
+            $changes['unit_label'] = 'حسب الاستفسار';
+        }
+
+        $specifications = $product->specifications;
+        if (is_array($specifications) && array_key_exists('حالة البيانات', $specifications)) {
+            unset($specifications['حالة البيانات']);
+            $changes['specifications'] = $specifications === [] ? null : $specifications;
+        }
+
+        return $changes;
     }
 
     /**

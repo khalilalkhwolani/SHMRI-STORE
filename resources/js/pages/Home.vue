@@ -14,6 +14,7 @@ defineProps<{
     featuredProducts: Product[];
     latestProducts: Product[];
     banners: Banner[];
+    heroProducts?: Product[];
 }>();
 </script>
 
@@ -52,7 +53,7 @@ defineProps<{
                 </div>
             </div>
 
-            <HeroVisual />
+            <HeroVisual :products="heroProducts" />
         </div>
     </section>
 
@@ -126,7 +127,10 @@ defineProps<{
                     :href="`/categories/${category.slug}`"
                     class="category-tile"
                 >
-                    <span class="category-tile__icon">
+                    <span v-if="category.image_url" class="category-tile__photo">
+                        <img :src="category.image_url" :alt="category.name" loading="lazy">
+                    </span>
+                    <span v-else class="category-tile__icon">
                         <StoreIcon :name="resolveCategoryIcon(category.name, category.slug)" :size="24" />
                     </span>
                     <b>{{ category.name }}</b>
@@ -150,7 +154,7 @@ defineProps<{
                 <div>
                     <span class="section-kicker">اختيارات من الكتالوج</span>
                     <h2>منتجات مختارة</h2>
-                    <p>منتجات مميزة مختارة من إدارة المتجر.</p>
+                    <p>مختارات من كتالوج المؤسسة — السعر والكمية عند الاستفسار.</p>
                 </div>
                 <Link href="/products" class="text-link">
                     <span>كل المنتجات</span>

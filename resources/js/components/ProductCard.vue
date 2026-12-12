@@ -8,6 +8,8 @@ import { formatMoney } from '../utils/store';
 
 const props = defineProps<{ product: Product }>();
 const page = usePage<SharedPageProps>();
+const showSku = computed(() => !/^(DRAFT-|DEMO-)/.test(props.product.sku));
+const showUnit = computed(() => props.product.unit_label && props.product.unit_label !== 'حسب الاستفسار');
 const canBuy = computed(() => page.props.store?.salesEnabled === true
     && props.product.price_type === 'fixed' && props.product.price !== null
     && (props.product.available_quantity ?? props.product.stock_quantity) > 0);
@@ -29,13 +31,13 @@ function addToCart() {
                 <StoreIcon name="sparkles" :size="12" />
                 <span>منتج مميز</span>
             </span>
-            <span class="product-card__unit">{{ product.unit_label }}</span>
+            <span v-if="showUnit" class="product-card__unit">{{ product.unit_label }}</span>
         </Link>
 
         <div class="product-card__body">
             <div class="product-card__meta">
                 <span class="product-card__category">{{ product.category?.name || 'منتجات الشمري' }}</span>
-                <bdi class="product-card__sku" dir="ltr">{{ product.sku }}</bdi>
+                <bdi v-if="showSku" class="product-card__sku" dir="ltr">{{ product.sku }}</bdi>
             </div>
 
             <h3>
@@ -50,12 +52,12 @@ function addToCart() {
                 </strong>
                 <span v-else class="product-card__inquiry-pill">السعر عند الاستفسار</span>
 
-                <button v-if="canBuy" type="button" class="product-card__link" @click="addToCart">
+                <button v-if="canBuy" type="button" class="product-card__cta" @click="addToCart">
                     <span>أضف للسلة</span>
                 </button>
-                <Link :href="`/products/${product.slug}`" class="product-card__link">
-                    <span>التفاصيل</span>
-                    <StoreIcon name="arrow-left" :size="14" />
+                <Link v-else :href="`/products/${product.slug}#inquiry`" class="product-card__cta">
+                    <StoreIcon name="message" :size="14" />
+                    <span>استفسر عن المنتج</span>
                 </Link>
             </div>
         </div>

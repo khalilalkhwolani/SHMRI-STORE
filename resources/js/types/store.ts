@@ -4,6 +4,7 @@ export type Category = {
     slug: string;
     description?: string | null;
     image_path?: string | null;
+    image_url?: string | null;
     products_count?: number;
 };
 
