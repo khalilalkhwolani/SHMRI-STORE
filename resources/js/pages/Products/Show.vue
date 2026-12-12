@@ -38,8 +38,25 @@ const availabilityLabel = computed(() => {
     return props.product.price_type === 'inquiry' ? 'التوفر والكمية يُؤكدان عند الاستفسار' : 'غير متوفر حاليًا';
 });
 const buyQuantity = ref(props.product.minimum_valid_quantity ?? 1);
+const adding = ref(false);
+const quantityIssue = computed(() => {
+    const qty = buyQuantity.value;
+    const min = props.product.min_order_quantity ?? null;
+    const multiple = props.product.order_multiple ?? null;
+    const available = props.product.available_quantity ?? props.product.stock_quantity;
+    if (!Number.isInteger(qty) || qty < 1) return 'أدخل كمية صحيحة.';
+    if (min !== null && qty < min) return `الحد الأدنى للطلب ${min} ${props.product.unit_label}.`;
+    if (multiple !== null && qty % multiple !== 0) return `يُطلب هذا المنتج بمضاعفات ${multiple} ${props.product.unit_label}.`;
+    if (qty > available) return `المتاح حاليًا ${available} ${props.product.unit_label} فقط.`;
+    return null;
+});
+
 function addToCart() {
-    router.post('/cart', { product_id: props.product.id, quantity: buyQuantity.value });
+    if (adding.value || quantityIssue.value) return;
+    adding.value = true;
+    router.post('/cart', { product_id: props.product.id, quantity: buyQuantity.value }, {
+        onFinish: () => { adding.value = false; },
+    });
 }
 
 const gallery = computed(() => {
@@ -191,7 +208,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                         </span>
 
                         <button v-if="showSku" type="button" class="sku-copy-btn" @click="copySku">
-                            <span>SKU: <bdi dir="ltr">{{ product.sku }}</bdi></span>
+                            <span>رمز المنتج: <bdi dir="ltr">{{ product.sku }}</bdi></span>
                             <StoreIcon :name="copiedSku ? 'check' : 'copy'" :size="13" />
                             <small v-if="copiedSku">تم النسخ</small>
                         </button>
@@ -226,13 +243,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                                 {{ formatMoney(product.price) }} <small>ر.س / {{ product.price_unit_label || product.unit_label }}</small>
                             </strong>
                             <strong v-else>السعر عند الاستفسار</strong>
-                            <span>السعر النهائي وتأكيد الكميات يتمان بعد مراجعة الاستفسار من المؤسسة.</span>
+                            <span v-if="canBuy">السعر المعروض هو سعر البيع المعتمد؛ تُراجع الكمية والمخزون عند تأكيد الطلب.</span>
+                            <span v-else>يُؤكَّد السعر النهائي والكمية بعد مراجعة استفسارك من المؤسسة.</span>
                         </div>
                         <div v-if="canBuy" class="buy-box">
                             <label>الكمية
                                 <input v-model.number="buyQuantity" type="number" :min="product.minimum_valid_quantity ?? 1" :step="product.order_multiple ?? 1" class="buy-qty">
                             </label>
-                            <button type="button" class="button button-primary" @click="addToCart">أضف إلى السلة</button>
+                            <button type="button" class="button button-primary" :disabled="adding || Boolean(quantityIssue)" @click="addToCart">
+                                {{ adding ? 'جارٍ الإضافة...' : 'أضف إلى السلة' }}
+                            </button>
+                            <p v-if="quantityIssue" class="commerce-error" role="alert">{{ quantityIssue }}</p>
                         </div>
                         <a
                             v-if="inquiryEnabled && product.status === 'published'"
@@ -253,7 +274,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                     </div>
 
                     <div v-if="pimRows.length || (product.specifications && Object.keys(product.specifications).length)" class="specifications">
-                        <h2>المواصفات الفنية</h2>
+                        <h2>مواصفات المنتج</h2>
                         <dl>
                             <div v-for="[label, value] in pimRows" :key="label">
                                 <dt>{{ label }}</dt>

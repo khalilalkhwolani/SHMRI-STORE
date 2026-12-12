@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import ProductPlaceholder from './ProductPlaceholder.vue';
 import StoreIcon from './StoreIcon.vue';
 import type { Product, SharedPageProps } from '../types/store';
@@ -27,8 +27,15 @@ const pimSummary = computed(() => [
     props.product.pack_quantity ? `${props.product.pack_quantity} قطعة بالعبوة` : null,
 ].filter(Boolean).join(' · '));
 
+const adding = ref(false);
+
 function addToCart() {
-    router.post('/cart', { product_id: props.product.id, quantity: props.product.minimum_valid_quantity ?? 1 }, { preserveScroll: true });
+    if (adding.value) return;
+    adding.value = true;
+    router.post('/cart', { product_id: props.product.id, quantity: props.product.minimum_valid_quantity ?? 1 }, {
+        preserveScroll: true,
+        onFinish: () => { adding.value = false; },
+    });
 }
 </script>
 
@@ -54,7 +61,6 @@ function addToCart() {
         <div class="product-card__body">
             <div class="product-card__meta">
                 <span class="product-card__category">{{ product.category?.name || 'منتجات الشمري' }}</span>
-                <bdi v-if="!/^(DRAFT-|DEMO-|PRES-)/.test(product.sku)" class="product-card__sku" dir="ltr">{{ product.sku }}</bdi>
             </div>
 
             <h3>
@@ -76,9 +82,9 @@ function addToCart() {
             </div>
 
             <div class="product-card__cta-row">
-                <button v-if="canBuy" type="button" class="product-card__cta" @click="addToCart">
+                <button v-if="canBuy" type="button" class="product-card__cta" :disabled="adding" @click="addToCart">
                     <StoreIcon name="cart" :size="15" />
-                    <span>أضف إلى السلة</span>
+                    <span>{{ adding ? 'جارٍ الإضافة...' : 'أضف إلى السلة' }}</span>
                 </button>
                 <Link v-else :href="`/products/${product.slug}`" class="product-card__cta">
                     <span>التفاصيل والاستفسار</span>

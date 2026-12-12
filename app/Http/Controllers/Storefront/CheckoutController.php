@@ -8,6 +8,7 @@ use App\Services\CheckoutService;
 use App\Services\GuestOrderAccess;
 use App\Services\Payments\PaymentService;
 use App\Services\StoreSettings;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -48,6 +49,29 @@ class CheckoutController
             'paymentMethods' => $this->settings->paymentMethods(),
             'policyText' => $this->settings->get('checkout_policy_text'),
             'idempotencyKey' => Str::random(40),
+        ]);
+    }
+
+    /**
+     * Server quote for the selected fulfillment method/zone. The checkout
+     * page displays these numbers verbatim — it never computes money on
+     * the client — so what the customer sees is what the server confirms.
+     */
+    public function quote(Request $request): JsonResponse
+    {
+        abort_unless($this->settings->salesEnabled(), 404);
+        $data = $request->validate([
+            'fulfillment_method' => ['required', 'in:pickup,delivery'],
+            'shipping_zone' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        return response()->json([
+            'quote' => $this->checkout->quote(
+                $request->session(),
+                $data['fulfillment_method'],
+                $data['shipping_zone'] ?? null,
+            ),
+            'cart' => $this->cart->detailed($request->session()),
         ]);
     }
 

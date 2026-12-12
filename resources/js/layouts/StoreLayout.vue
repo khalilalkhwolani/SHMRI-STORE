@@ -79,7 +79,7 @@ watch(() => page.url, () => {
 <template>
     <Head>
         <meta name="theme-color" content="#006638">
-        <meta name="description" content="متجر الشمري للبلاستيك والورقيات ومواد التعبئة والتغليف في المملكة العربية السعودية.">
+        <meta name="description" content="مؤسسة سعود الشمري للبلاستيك — توريد وتوزيع المنتجات البلاستيكية والورقية ومستلزمات التعبئة والتغليف في المملكة العربية السعودية.">
     </Head>
 
     <div class="site-shell" dir="rtl">
@@ -103,10 +103,10 @@ watch(() => page.url, () => {
             <div class="container top-strip__inner">
                 <span class="top-strip__tagline">
                     <StoreIcon name="sparkles" :size="13" />
-                    <span>منتجات البلاستيك والورقيات ومواد التعبئة والتغليف</span>
+                    <span>توريد وتوزيع المنتجات البلاستيكية والورقية ومستلزمات التعبئة والتغليف</span>
                 </span>
                 <span class="top-strip__meta">
-                    <span class="top-strip__market">المملكة العربية السعودية · <bdi dir="ltr">{{ store.currency || 'SAR' }}</bdi></span>
+                    <span class="top-strip__market">المملكة العربية السعودية · الأسعار بالريال السعودي</span>
                     <span class="top-strip__english" dir="ltr">AL SHAMRI PLASTIC</span>
                 </span>
             </div>
@@ -125,7 +125,7 @@ watch(() => page.url, () => {
                     <input
                         v-model="search"
                         type="search"
-                        placeholder="ابحث باسم المنتج أو التصنيف أو رمز SKU..."
+                        placeholder="ابحث باسم المنتج أو التصنيف أو رمز المنتج..."
                         aria-label="ابحث عن منتج"
                     >
                     <button
@@ -257,9 +257,9 @@ watch(() => page.url, () => {
             <div class="container footer-grid">
                 <div class="footer-brand">
                     <img src="/brand/al-shamri-logo-v2.svg" alt="مؤسسة سعود الشمري للبلاستيك" width="164" height="83">
-                    <p>متجر متخصص في منتجات البلاستيك والورقيات ومواد التعبئة والتغليف داخل المملكة العربية السعودية.</p>
+                    <p>مؤسسة سعود الشمري للبلاستيك — توريد وتوزيع المنتجات البلاستيكية والورقية ومستلزمات التعبئة والتغليف داخل المملكة العربية السعودية.</p>
                     <div class="footer-badges">
-                        <span class="footer-pill">العملة: <bdi dir="ltr">{{ store.currency || 'SAR' }}</bdi></span>
+                        <span class="footer-pill">الأسعار بالريال السعودي (ر.س)</span>
                         <span class="footer-pill">{{ store.salesEnabled ? 'طلب وشراء إلكتروني' : 'كتالوج واستفسارات' }}</span>
                     </div>
                 </div>
@@ -312,7 +312,7 @@ watch(() => page.url, () => {
                         v-if="!store.contact?.phone && !store.contact?.email && !store.contact?.address"
                         class="footer-muted"
                     >
-                        ستُضاف بيانات الهاتف والعنوان الرسمية بعد اعتمادها من المؤسسة.
+                        للاستفسار وطلبات عروض الأسعار، <Link href="/contact">أرسل رسالتك من صفحة التواصل</Link> وسيرد عليك فريق المؤسسة.
                     </p>
                 </div>
             </div>

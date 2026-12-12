@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import StoreLayout from '../../layouts/StoreLayout.vue';
 import StoreIcon from '../../components/StoreIcon.vue';
@@ -41,19 +41,52 @@ const form = useForm({
     idempotency_key: props.idempotencyKey,
 });
 
-const shippingFee = computed(() => {
-    if (form.fulfillment_method !== 'delivery') return 0;
-    const zone = props.fulfillment.zones.find((z) => z.name === form.shipping_zone);
-    if (zone) return Number(zone.fee);
-    return Number(props.fulfillment.deliveryFee ?? 0);
-});
+// Totals are server numbers only: the quote is re-fetched from the server
+// whenever the fulfillment method or delivery zone changes, and displayed
+// verbatim. The client never computes money.
+const quote = ref(props.quote);
+const cart = ref(props.cart);
+const quoteLoading = ref(false);
+const quoteError = ref<string | null>(null);
+let quoteRequest = 0;
 
-const estimatedTotal = computed(() => {
-    const base = Number(props.quote.subtotal) + shippingFee.value;
-    return props.quote.prices_include_tax ? base : base + Number(props.quote.tax_amount);
-});
+async function refreshQuote() {
+    const requestId = ++quoteRequest;
+    quoteLoading.value = true;
+    quoteError.value = null;
+    try {
+        const params = new URLSearchParams({ fulfillment_method: form.fulfillment_method });
+        if (form.fulfillment_method === 'delivery' && form.shipping_zone) {
+            params.set('shipping_zone', form.shipping_zone);
+        }
+        const response = await fetch(`/checkout/quote?${params.toString()}`, {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+        });
+        if (!response.ok) throw new Error('quote failed');
+        const data = await response.json();
+        if (requestId !== quoteRequest) return;
+        quote.value = data.quote;
+        cart.value = data.cart;
+    } catch {
+        if (requestId === quoteRequest) {
+            quoteError.value = 'تعذر تحديث المجاميع من المتجر. تحقق من الاتصال ثم حاول مرة أخرى قبل تأكيد الطلب.';
+        }
+    } finally {
+        if (requestId === quoteRequest) quoteLoading.value = false;
+    }
+}
+
+watch(
+    () => [form.fulfillment_method, form.shipping_zone],
+    () => { void refreshQuote(); },
+);
+
+const needsZone = computed(() => form.fulfillment_method === 'delivery'
+    && props.fulfillment.zones.length > 0 && !form.shipping_zone);
 
 function submit() {
+    if (quoteLoading.value || quoteError.value || needsZone.value) return;
     form.post('/checkout');
 }
 </script>
@@ -72,7 +105,7 @@ function submit() {
             </div>
             <span class="section-kicker">طلب سريع بدون حساب</span>
             <h1>إتمام الشراء كضيف</h1>
-            <p>لا يلزم إنشاء حساب. تُحسب الأسعار والمجاميع النهائية من الخادم فقط.</p>
+            <p>لا يلزم إنشاء حساب. راجع بياناتك والمجاميع المعروضة ثم أكّد الطلب.</p>
         </div>
     </section>
 
@@ -133,7 +166,7 @@ function submit() {
                     </div>
 
                     <p v-if="!fulfillment.pickupEnabled && !fulfillment.deliveryEnabled" class="commerce-error">
-                        لم تُهيأ طرق الاستلام/التوصيل بعد من إدارة المتجر.
+                        طرق الاستلام والتوصيل غير متاحة حاليًا؛ تواصل مع المؤسسة لإتمام طلبك.
                     </p>
                     <span v-if="form.errors.fulfillment_method" class="commerce-error">{{ form.errors.fulfillment_method }}</span>
 
@@ -169,7 +202,7 @@ function submit() {
                     </div>
 
                     <p v-if="!paymentMethods.length" class="commerce-error">
-                        لا توجد طريقة دفع مفعلة حاليًا من إدارة المتجر.
+                        لا توجد طريقة دفع متاحة حاليًا؛ تواصل مع المؤسسة لإتمام طلبك.
                     </p>
 
                     <div class="commerce-radio-group">
@@ -195,7 +228,7 @@ function submit() {
                     <button
                         type="submit"
                         class="button button-primary"
-                        :disabled="form.processing || !paymentMethods.length || cart.has_issues"
+                        :disabled="form.processing || quoteLoading || Boolean(quoteError) || needsZone || !paymentMethods.length || cart.has_issues"
                     >
                         <span>{{ form.processing ? 'جارٍ تنفيذ الطلب...' : 'تأكيد الطلب' }}</span>
                         <StoreIcon v-if="!form.processing" name="arrow-left" :size="16" />
@@ -225,21 +258,25 @@ function submit() {
                         </div>
                         <div>
                             <dt>رسوم التوصيل</dt>
-                            <dd class="numeric">{{ formatMoney(shippingFee) }} ر.س</dd>
+                            <dd v-if="needsZone" class="commerce-muted">تظهر بعد اختيار منطقة التوصيل</dd>
+                            <dd v-else class="numeric">{{ formatMoney(quote.shipping_fee) }} ر.س</dd>
                         </div>
                         <div v-if="quote.tax_enabled">
                             <dt>الضريبة ({{ quote.tax_rate_percent }}%){{ quote.prices_include_tax ? ' — مشمولة في الأسعار' : '' }}</dt>
                             <dd class="numeric">{{ formatMoney(quote.tax_amount) }} ر.س</dd>
                         </div>
-                        <div v-else>
-                            <dt>الضريبة</dt>
-                            <dd class="commerce-muted">غير مهيأة/غير مفعلة حاليًا</dd>
-                        </div>
                         <div class="commerce-grand">
                             <dt>الإجمالي قبل التأكيد</dt>
-                            <dd class="numeric">{{ formatMoney(estimatedTotal) }} ر.س</dd>
+                            <dd v-if="needsZone" class="commerce-muted">بعد اختيار المنطقة</dd>
+                            <dd v-else class="numeric">{{ formatMoney(quote.total) }} ر.س</dd>
                         </div>
                     </dl>
+                    <p v-if="quoteLoading" class="commerce-muted" role="status">جارٍ تحديث المجاميع...</p>
+                    <div v-if="quoteError" class="commerce-alert" role="alert">
+                        <StoreIcon name="alert-circle" :size="18" />
+                        <span>{{ quoteError }}</span>
+                        <button type="button" class="button button-secondary" @click="refreshQuote">إعادة المحاولة</button>
+                    </div>
                     <div class="commerce-summary__actions">
                         <Link href="/cart" class="button button-secondary">العودة إلى السلة</Link>
                     </div>

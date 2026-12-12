@@ -249,3 +249,46 @@ scheduled in the foundation-gaps phase). Full record:
   `npm run typecheck` and `npm run build` green, live presentation
   on/off on the display database with merchant rows untouched.
   Production sales/payment remain not Activated.
+
+## UX unification + cart/checkout journey (2026-12-12, Implemented/Tested; Activated = nothing)
+- Phase 3: headline «مستلزمات أعمالك، في مكان واحد» and supply/distribution
+  copy (plastic/paper/packaging supplies, not packaging alone) across home,
+  catalog, about, contact, header/footer and meta. Home hero and offers
+  strip are managed content: `banners.placement` (`hero`/`strip`) +
+  `button_label` (migration `..._000016`), Filament form/table with
+  placement, internal-or-external link validation, active toggle and
+  drag reorder; store pages gained `sort_order` (footer order, reorderable).
+  Admin banner/page queries and policies exclude presentation records, so
+  phase-1 isolation is preserved. Customer-facing technical terms removed:
+  SKU → «رمز المنتج» (and removed from product cards), SAR → «الريال
+  السعودي/ر.س», RTL/responsive claims, placeholder contact/about texts and
+  «غير مهيأة» tax wording (tax row hidden when not enabled). Catalog:
+  loading state, active-filter pills for availability/price type; add-to-cart
+  and cart actions have processing guards against double submission.
+- Phase 4: Playwright purchase journey fixed. Root cause: the webServer ran
+  `artisan serve`, which re-spawns `PHP_BINARY` and bypasses wrapper/ini
+  setups, so extensions went missing and every page fatalled locally; it now
+  serves via `php -S 127.0.0.1:8000 -t public` with server workers. Isolated
+  fixture via guarded `php artisan shmri:e2e-seed` (refuses production and
+  non-test/e2e databases; complete PIM product: min quantity 2, multiple 2,
+  tracked stock; pickup + delivery zone + COD + bank transfer + dev payment),
+  used by CI instead of the inline seed. E2E now covers quantity stepping
+  against min/multiple, subtotal/total assertions, fake-payment purchase with
+  guest tracking, and delivery + cash-on-delivery with server-quoted total.
+- Checkout totals are server numbers only: new `GET /checkout/quote`
+  endpoint; the page re-fetches and displays subtotal/shipping/tax/total
+  verbatim on fulfillment/zone change (no client money math, no float;
+  `formatMoney` is string-based), blocks confirmation while loading/on quote
+  error/until a delivery zone is chosen, and refreshes price-change
+  disclosure from the server cart. Cart quantity stepping cannot go below
+  the minimum valid quantity; product-page quantity validates min/multiple/
+  availability inline before adding.
+- Verified locally: Pest full suite, `npm run typecheck`, `npm run build`,
+  Playwright 9/9 against isolated `shmri_e2e` (sales journey) and 7 passed +
+  2 skipped in inquiry mode against the catalog database, Pint on changed
+  files, screenshots `v1-home/products/cart/checkout/home-mobile.png`
+  inspected visually (presentation mode on isolated copies, then switched
+  off and merchant settings restored). Production sales/payment remain not
+  Activated; `shmri_verify` display database still needs migrations
+  `..._000015` + `..._000016` applied by the coordinator before serving the
+  new code against it.

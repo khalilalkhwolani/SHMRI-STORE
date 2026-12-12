@@ -44,7 +44,7 @@ const inquiryEnabled = computed(() => page.props.store?.inquiryEnabled !== false
                 <div class="contact-guide-card">
                     <h3>لتسريع الرد على استفسارك:</h3>
                     <ul>
-                        <li><StoreIcon name="check" :size="15" /><span>اذكر اسم المنتج أو رمز <bdi dir="ltr">SKU</bdi> إن كان متوفرًا.</span></li>
+                        <li><StoreIcon name="check" :size="15" /><span>اذكر اسم المنتج أو رمز المنتج إن كان متوفرًا.</span></li>
                         <li><StoreIcon name="check" :size="15" /><span>حدّد الكمية التقريبية أو وحدة التعبئة المطلوبة.</span></li>
                         <li><StoreIcon name="check" :size="15" /><span>تحقق من صحة رقم الجوال للتواصل معك.</span></li>
                     </ul>
@@ -67,7 +67,7 @@ const inquiryEnabled = computed(() => page.props.store?.inquiryEnabled !== false
 
                 <div v-else class="contact-note">
                     <StoreIcon name="info" :size="16" />
-                    <span>ستُعرض أرقام الهاتف والعنوان الرسمية هنا فور اعتمادها من إدارة المؤسسة.</span>
+                    <span>أرسل استفسارك من النموذج وسيتواصل معك فريق المؤسسة على رقم الجوال الذي تكتبه.</span>
                 </div>
             </div>
 
@@ -75,7 +75,7 @@ const inquiryEnabled = computed(() => page.props.store?.inquiryEnabled !== false
                 <InquiryForm :message-rows="4" />
             </div>
             <div v-else class="contact-form-card">
-                <p>المتجر في وضع عرض الكتالوج حاليًا؛ نموذج الاستفسارات غير مفعّل.</p>
+                <p>تصفح الكتالوج حاليًا، وسيتوفر إرسال الاستفسارات قريبًا.</p>
             </div>
         </div>
     </section>

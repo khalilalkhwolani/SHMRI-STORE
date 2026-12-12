@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import StoreLayout from '../../layouts/StoreLayout.vue';
 import ProductCard from '../../components/ProductCard.vue';
 import StudioShowcase from '../../components/StudioShowcase.vue';
@@ -21,6 +21,15 @@ const props = defineProps<{
 const safeSort = (value: unknown) => (typeof value === 'string' && value ? value : 'latest');
 
 const mobileFiltersOpen = ref(false);
+const loading = ref(false);
+let stopLoadingListeners: Array<() => void> = [];
+
+onMounted(() => {
+    stopLoadingListeners = [
+        router.on('start', () => { loading.value = true; }),
+        router.on('finish', () => { loading.value = false; }),
+    ];
+});
 const viewMode = ref<'grid' | 'list'>('grid');
 
 const form = reactive({
@@ -46,6 +55,7 @@ watch(
 
 onBeforeUnmount(() => {
     if (searchTimer) clearTimeout(searchTimer);
+    stopLoadingListeners.forEach((stop) => stop());
 });
 
 const activeCategoryName = computed(() => {
@@ -95,6 +105,16 @@ function clearQuery() {
     form.q = '';
     applyFilters();
 }
+
+const availabilityLabel = computed(() => form.availability === 'in_stock'
+    ? 'متوفر حسب الرصيد'
+    : form.availability === 'out_of_stock' ? 'غير متوفر حاليًا' : null);
+const priceTypeLabel = computed(() => form.price_type === 'fixed'
+    ? 'سعر معتمد'
+    : form.price_type === 'inquiry' ? 'السعر عند الاستفسار' : null);
+
+function clearAvailability() { form.availability = ''; applyFilters(); }
+function clearPriceType() { form.price_type = ''; applyFilters(); }
 </script>
 
 <template>
@@ -117,7 +137,7 @@ function clearQuery() {
                     </div>
 
                     <h1>{{ heading || 'جميع المنتجات' }}</h1>
-                    <p>{{ categoryDescription || 'تشكيلة متنوعة من المنتجات البلاستيكية والورقية ومستلزمات التعبئة والتغليف.' }}</p>
+                    <p>{{ categoryDescription || 'توريد وتوزيع المنتجات البلاستيكية والورقية ومستلزمات التعبئة والتغليف.' }}</p>
 
                     <div class="catalog-hero__highlights">
                         <span><StoreIcon name="box" :size="15" /> منتجات بلاستيكية وورقية</span>
@@ -174,13 +194,21 @@ function clearQuery() {
                         عرض <strong>{{ products.data.length }}</strong> من أصل <strong>{{ products.total }}</strong> منتج
                     </span>
 
-                    <div v-if="form.q || activeCategoryName" class="active-filters">
+                    <div v-if="form.q || activeCategoryName || availabilityLabel || priceTypeLabel" class="active-filters">
                         <button v-if="form.q" type="button" class="active-filter-pill" @click="clearQuery">
                             <span>بحث: {{ form.q }}</span>
                             <StoreIcon name="x" :size="13" />
                         </button>
                         <button v-if="activeCategoryName" type="button" class="active-filter-pill" @click="selectCategory('')">
                             <span>{{ activeCategoryName }}</span>
+                            <StoreIcon name="x" :size="13" />
+                        </button>
+                        <button v-if="availabilityLabel" type="button" class="active-filter-pill" @click="clearAvailability">
+                            <span>{{ availabilityLabel }}</span>
+                            <StoreIcon name="x" :size="13" />
+                        </button>
+                        <button v-if="priceTypeLabel" type="button" class="active-filter-pill" @click="clearPriceType">
+                            <span>{{ priceTypeLabel }}</span>
                             <StoreIcon name="x" :size="13" />
                         </button>
                     </div>
@@ -221,7 +249,7 @@ function clearQuery() {
                             <input
                                 v-model="form.q"
                                 type="search"
-                                placeholder="اسم المنتج أو رمز SKU"
+                                placeholder="اسم المنتج أو رمز المنتج"
                                 @input="onSearchInput"
                             >
                         </label>
@@ -301,7 +329,11 @@ function clearQuery() {
                     </form>
                 </aside>
 
-                <div class="catalog-results">
+                <div :class="['catalog-results', { 'is-loading': loading }]" :aria-busy="loading">
+                    <p v-if="loading" class="catalog-loading-note" role="status">
+                        <StoreIcon name="search" :size="15" />
+                        <span>جارٍ تحديث النتائج...</span>
+                    </p>
                     <div
                         v-if="products.data.length"
                         :class="viewMode === 'list' ? 'product-list-catalog' : 'product-grid product-grid--catalog'"

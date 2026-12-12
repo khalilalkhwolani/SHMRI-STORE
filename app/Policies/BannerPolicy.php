@@ -24,12 +24,13 @@ class BannerPolicy
 
     public function update(User $user, Banner $banner): bool
     {
-        return $user->hasAnyRole(User::ROLES);
+        // Presentation records are isolated; they are never edited by hand.
+        return ! $banner->is_presentation && $user->hasAnyRole(User::ROLES);
     }
 
     public function delete(User $user, Banner $banner): bool
     {
-        return $user->hasAnyRole(['owner', 'admin']);
+        return ! $banner->is_presentation && $user->hasAnyRole(['owner', 'admin']);
     }
 
     public function deleteAny(User $user): bool

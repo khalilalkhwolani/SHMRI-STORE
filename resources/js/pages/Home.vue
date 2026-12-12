@@ -9,35 +9,42 @@ import { resolveCategoryIcon } from '../utils/store';
 
 defineOptions({ layout: StoreLayout });
 
-defineProps<{
+const props = defineProps<{
     categories: Category[];
     showcaseImages?: ShowcaseItem[];
     featuredProducts: Product[];
     latestProducts: Product[];
     banners: Banner[];
+    heroBanner?: Banner | null;
 }>();
+
+// The main banner is managed content (Filament: البنرات والعروض). When no
+// active hero banner exists, the approved default headline is shown.
+const heroTitle = () => props.heroBanner?.title || 'مستلزمات أعمالك، في مكان واحد';
+const heroSubtitle = () => props.heroBanner?.subtitle
+    || 'توريد وتوزيع المنتجات البلاستيكية والورقية ومستلزمات التعبئة والتغليف، بمواصفات ووحدات واضحة لكل منتج.';
+const heroLink = () => props.heroBanner?.link_url || '/products';
+const heroButton = () => props.heroBanner?.button_label || 'تصفح المنتجات';
 </script>
 
 <template>
     <Head title="الرئيسية">
-        <meta name="description" content="الشمري للبلاستيك — أكواب ورقية وبلاستيكية، علب تغليف وصوص، أكياس ورقية، ورقيات ومناديل ومواد تعبئة وتغليف في السعودية." />
+        <meta name="description" content="مؤسسة سعود الشمري للبلاستيك — توريد وتوزيع المنتجات البلاستيكية والورقية ومستلزمات التعبئة والتغليف في السعودية." />
         <meta property="og:type" content="website" />
         <meta property="og:title" content="الشمري للبلاستيك" />
-        <meta property="og:description" content="منتجات البلاستيك والورقيات ومواد التعبئة والتغليف." />
+        <meta property="og:description" content="مستلزمات أعمالك، في مكان واحد: منتجات بلاستيكية وورقية ومستلزمات تعبئة وتغليف." />
     </Head>
 
     <section class="hero-banner">
         <div class="hero-banner__wrap">
             <div class="hero-banner__copy-side">
                 <div class="hero-banner__copy-inner">
-                    <h1>كل ما تحتاجه للتغليف، <span>في مكان واحد.</span></h1>
-                    <p>
-                        تشكيلة متنوعة من المنتجات البلاستيكية والورقية ومستلزمات التعبئة والتغليف بوضوح في المواصفات ووحدات العرض.
-                    </p>
+                    <h1>{{ heroTitle() }}</h1>
+                    <p>{{ heroSubtitle() }}</p>
                     <div class="hero-actions">
-                        <Link href="/products" class="button button-hero-primary">
+                        <Link :href="heroLink()" class="button button-hero-primary">
                             <StoreIcon name="package" :size="17" />
-                            <span>تصفح المنتجات</span>
+                            <span>{{ heroButton() }}</span>
                         </Link>
                         <Link href="/contact" class="button button-light">
                             <StoreIcon name="message" :size="17" />
@@ -53,7 +60,13 @@ defineProps<{
             </div>
 
             <div class="hero-banner__visual-side">
-                <StudioShowcase variant="hero" />
+                <img
+                    v-if="heroBanner?.image_url"
+                    :src="heroBanner.image_url"
+                    :alt="heroBanner.title"
+                    class="hero-banner__managed-image"
+                >
+                <StudioShowcase v-else variant="hero" />
             </div>
         </div>
     </section>
@@ -71,7 +84,7 @@ defineProps<{
                 <span class="benefit-icon"><StoreIcon name="search" :size="20" /></span>
                 <div>
                     <b>بحث وتصفية سريعة</b>
-                    <small>بالاسم أو التصنيف أو رمز SKU</small>
+                    <small>بالاسم أو التصنيف أو رمز المنتج</small>
                 </div>
             </div>
             <div class="benefit-item">
@@ -212,7 +225,7 @@ defineProps<{
                     <div class="onboarding-step">
                         <span>02</span>
                         <strong>مواصفات دقيقة</strong>
-                        <small>عرض المقاس والوحدة ورمز SKU وصور المنتجات الفعلية.</small>
+                        <small>عرض المقاس والوحدة ورمز المنتج وصور المنتجات الفعلية.</small>
                     </div>
                     <div class="onboarding-step">
                         <span>03</span>
@@ -238,15 +251,15 @@ defineProps<{
             </div>
             <div class="about-preview__copy">
                 <span class="section-kicker">عن الشمري للبلاستيك</span>
-                <h2>احتياجات التغليف تبدأ من اختيار المنتج المناسب.</h2>
+                <h2>مستلزمات أعمالك تبدأ من اختيار المنتج المناسب.</h2>
                 <p>
-                    مؤسسة سعود الشمري للبلاستيك متخصصة في منتجات البلاستيك والورقيات ومواد التعبئة والتغليف. صُمم المتجر لتسهيل تصفح الفئات ومعرفة مواصفات المنتجات والتواصل المباشر مع الفريق.
+                    مؤسسة سعود الشمري للبلاستيك تعمل في توريد وتوزيع المنتجات البلاستيكية والورقية ومستلزمات التعبئة والتغليف. صُمم المتجر لتسهيل تصفح الفئات ومعرفة مواصفات المنتجات والتواصل المباشر مع الفريق.
                 </p>
                 <div class="about-points">
                     <div class="about-point"><span><StoreIcon name="check" :size="14" /></span> تصنيفات واضحة</div>
                     <div class="about-point"><span><StoreIcon name="check" :size="14" /></span> مواصفات منظمة</div>
-                    <div class="about-point"><span><StoreIcon name="check" :size="14" /></span> واجهة عربية RTL</div>
-                    <div class="about-point"><span><StoreIcon name="check" :size="14" /></span> متجاوب على جميع الشاشات</div>
+                    <div class="about-point"><span><StoreIcon name="check" :size="14" /></span> توريد وتوزيع للمنشآت والأعمال</div>
+                    <div class="about-point"><span><StoreIcon name="check" :size="14" /></span> استفسار وطلب بدون حساب</div>
                 </div>
                 <div class="about-preview__cta">
                     <Link href="/about" class="text-link">

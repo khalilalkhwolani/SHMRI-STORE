@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
+import { ref } from 'vue';
 import StoreLayout from '../../layouts/StoreLayout.vue';
 import StoreIcon from '../../components/StoreIcon.vue';
 import ProductPlaceholder from '../../components/ProductPlaceholder.vue';
@@ -9,21 +10,42 @@ import { formatMoney } from '../../utils/store';
 defineOptions({ layout: StoreLayout });
 defineProps<{ cart: CartData; salesEnabled?: boolean }>();
 
-function setQuantity(productId: number, quantity: number) {
-    router.patch(`/cart/${productId}`, { quantity }, { preserveScroll: true });
+const busy = ref(false);
+
+function run(request: (done: () => void) => void) {
+    if (busy.value) return;
+    busy.value = true;
+    request(() => { busy.value = false; });
 }
 
-function stepQuantity(line: { product_id: number; quantity: number; order_multiple?: number | null }, direction: number) {
+function setQuantity(productId: number, quantity: number) {
+    run((done) => router.patch(`/cart/${productId}`, { quantity }, { preserveScroll: true, onFinish: done }));
+}
+
+function minimumValid(line: { min_order_quantity?: number | null; order_multiple?: number | null }) {
+    const min = line.min_order_quantity ?? 1;
+    const multiple = line.order_multiple ?? null;
+    return multiple ? Math.ceil(min / multiple) * multiple : min;
+}
+
+function stepQuantity(
+    line: { product_id: number; quantity: number; min_order_quantity?: number | null; order_multiple?: number | null },
+    direction: number,
+) {
     const step = line.order_multiple ?? 1;
-    setQuantity(line.product_id, Math.max(0, line.quantity + direction * step));
+    const next = line.quantity + direction * step;
+    // Stepping below the minimum valid quantity is not a removal; the
+    // customer removes the line explicitly with the delete button.
+    if (next < minimumValid(line)) return;
+    setQuantity(line.product_id, next);
 }
 
 function remove(productId: number) {
-    router.delete(`/cart/${productId}`, { preserveScroll: true });
+    run((done) => router.delete(`/cart/${productId}`, { preserveScroll: true, onFinish: done }));
 }
 
 function clear() {
-    router.post('/cart/clear', {}, { preserveScroll: true });
+    run((done) => router.post('/cart/clear', {}, { preserveScroll: true, onFinish: done }));
 }
 </script>
 
@@ -59,7 +81,7 @@ function clear() {
             <div v-if="!cart.lines.length" class="empty-catalog">
                 <div class="empty-icon"><StoreIcon name="cart" :size="26" /></div>
                 <h2>سلة التسوق فارغة</h2>
-                <p>تصفح المنتجات المعتمدة بالأسعار المتاحة لإضافتها إلى السلة.</p>
+                <p>تصفح المنتجات ذات الأسعار المعتمدة لإضافتها إلى السلة، أو أرسل استفسارًا عن أي منتج آخر.</p>
                 <Link href="/products" class="button button-primary">
                     <span>تصفح المنتجات</span>
                     <StoreIcon name="arrow-left" :size="16" />
@@ -99,7 +121,7 @@ function clear() {
                                                     </Link>
                                                     <strong v-else class="commerce-line-title">{{ line.name }}</strong>
                                                     <small class="commerce-muted">
-                                                        <bdi dir="ltr">{{ line.sku }}</bdi> · {{ line.unit_label }}
+                                                        <template v-if="line.sku && !/^(DRAFT-|DEMO-|PRES-)/.test(line.sku)">رمز المنتج: <bdi dir="ltr">{{ line.sku }}</bdi> · </template>{{ line.unit_label }}
                                                     </small>
                                                     <p v-if="line.issue" class="commerce-error">{{ line.issue }}</p>
                                                     <p v-if="line.price_changed" class="commerce-error">
@@ -111,7 +133,7 @@ function clear() {
                                         <td class="numeric">{{ line.unit_price ? `${formatMoney(line.unit_price ?? 0)} ر.س` : '—' }}</td>
                                         <td>
                                             <div class="qty-control">
-                                                <button type="button" aria-label="إنقاص" @click="stepQuantity(line, -1)">
+                                                <button type="button" aria-label="إنقاص" :disabled="busy || line.quantity <= minimumValid(line)" @click="stepQuantity(line, -1)">
                                                     <StoreIcon name="minus" :size="14" />
                                                 </button>
                                                 <input
@@ -122,7 +144,7 @@ function clear() {
                                                     aria-label="الكمية"
                                                     @change="setQuantity(line.product_id, Number(($event.target as HTMLInputElement).value))"
                                                 >
-                                                <button type="button" aria-label="زيادة" @click="stepQuantity(line, 1)">
+                                                <button type="button" aria-label="زيادة" :disabled="busy" @click="stepQuantity(line, 1)">
                                                     <StoreIcon name="plus" :size="14" />
                                                 </button>
                                             </div>
@@ -130,7 +152,7 @@ function clear() {
                                         </td>
                                         <td class="numeric"><strong>{{ formatMoney(line.line_total) }} ر.س</strong></td>
                                         <td>
-                                            <button type="button" class="commerce-link-danger" aria-label="حذف" @click="remove(line.product_id)">
+                                            <button type="button" class="commerce-link-danger" aria-label="حذف" :disabled="busy" @click="remove(line.product_id)">
                                                 <StoreIcon name="trash" :size="16" />
                                             </button>
                                         </td>
@@ -148,14 +170,14 @@ function clear() {
                                 <dd class="numeric">{{ formatMoney(cart.subtotal) }} ر.س</dd>
                             </div>
                         </dl>
-                        <p class="commerce-muted">تُحسب رسوم التوصيل والضريبة (إن كانت مهيأة ومفعلة) وتُعرض قبل تأكيد الطلب.</p>
+                        <p class="commerce-muted">تظهر رسوم التوصيل والضريبة (إن وُجدت) في صفحة إتمام الطلب قبل التأكيد.</p>
                         <div class="commerce-summary__actions">
                             <Link v-if="!cart.has_issues && salesEnabled !== false" href="/checkout" class="button button-primary">
                                 <span>إتمام الشراء كضيف</span>
                                 <StoreIcon name="arrow-left" :size="16" />
                             </Link>
                             <Link href="/products" class="button button-secondary">متابعة التسوق</Link>
-                            <button type="button" class="commerce-clear-btn" @click="clear">تفريغ السلة</button>
+                            <button type="button" class="commerce-clear-btn" :disabled="busy" @click="clear">تفريغ السلة</button>
                         </div>
                     </aside>
                 </div>

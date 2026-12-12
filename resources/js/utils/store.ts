@@ -34,16 +34,20 @@ export type IconName =
     | 'plus'
     | 'minus';
 
+/**
+ * Display formatting for money strings ("1234.50" -> "1,234.50") using
+ * string manipulation only — money is never converted to a float.
+ */
 export function formatMoney(value: string | number): string {
-    const num = Number(value);
-    if (Number.isNaN(num)) {
-        return String(value);
+    const raw = String(value).trim();
+    const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(raw);
+    if (!match) {
+        return raw;
     }
+    const [, sign, whole, fraction = ''] = match;
+    const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
-    return new Intl.NumberFormat('en-US', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-    }).format(num);
+    return `${sign}${grouped}.${fraction.padEnd(2, '0')}`;
 }
 
 export function resolveCategoryIcon(name?: string | null, slug?: string | null): IconName {

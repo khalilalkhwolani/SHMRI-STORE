@@ -3,14 +3,14 @@ import { test, expect } from '@playwright/test';
 test('homepage is Arabic RTL and exposes primary navigation', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    await expect(page.getByRole('heading', { name: /كل ما تحتاجه للتغليف/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /مستلزمات أعمالك، في مكان واحد/ })).toBeVisible();
     await expect(page.getByRole('link', { name: 'المنتجات' }).first()).toBeVisible();
 });
 
 test('product catalog route loads with search and filters', async ({ page }) => {
     await page.goto('/products');
     await expect(page.getByRole('heading', { name: 'جميع المنتجات' })).toBeVisible();
-    await expect(page.getByPlaceholder('اسم المنتج أو رمز SKU')).toBeVisible();
+    await expect(page.getByPlaceholder('اسم المنتج أو رمز المنتج')).toBeVisible();
 });
 
 test('catalog search submits server-side filters', async ({ page }) => {
@@ -18,8 +18,10 @@ test('catalog search submits server-side filters', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'لا توجد منتجات مطابقة' })).toBeVisible();
 });
 
-test('unknown and draft product pages are not visible to visitors', async ({ page }) => {
-    const response = await page.goto('/products/draft-paper-cups-7oz');
+test('unknown product pages are not visible to visitors', async ({ page }) => {
+    // Environment-independent slug: draft visibility itself is covered by
+    // the Pest suite with seeded drafts.
+    const response = await page.goto('/products/nonexistent-product-xyz-404');
     expect(response?.status()).toBe(404);
 });
 
@@ -79,19 +81,40 @@ test('guest order tracking page loads without an account', async ({ page }) => {
 });
 
 // Full purchase flow runs only against an isolated test environment where
-// sales + fake payment are enabled with labelled e2e data (CI seeds it in a
-// throwaway database; the default operating mode stays inquiry):
+// sales are enabled with e2e fixture data (seeded by the guarded
+// `php artisan shmri:e2e-seed` command into a throwaway test/e2e database;
+// the default operating mode stays inquiry):
 //   E2E_SALES=1 E2E_PRODUCT_SLUG=<e2e-fixed-price-slug> npm run test:e2e
+// Fixture: price 25.00, min order quantity 2, order multiple 2.
 test('guest can buy with fake payment and track the order (dev sales only)', async ({ page }) => {
     test.skip(!process.env.E2E_SALES, 'requires dev sales mode + isolated e2e data');
     const slug = process.env.E2E_PRODUCT_SLUG || 'e2e-fixed-price';
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/products/${slug}`);
+    // Minimum valid quantity (2, by multiples of 2) is prefilled.
+    await expect(page.getByLabel('الكمية', { exact: true })).toHaveValue('2');
     await page.getByRole('button', { name: 'أضف إلى السلة' }).click();
+    await expect(page.getByText('أُضيف المنتج إلى السلة.')).toBeVisible();
+    await page.getByRole('button', { name: 'فتح القائمة' }).click();
+    await page.getByRole('navigation', { name: 'قائمة الجوال' }).getByRole('link', { name: /سلة التسوق/ }).click();
     await expect(page.getByRole('heading', { name: 'سلة التسوق' })).toBeVisible();
+    await expect(page.getByText('50.00 ر.س').first()).toBeVisible();
+
+    // Quantity steps respect the order multiple: 2 -> 4, subtotal 100.00.
+    await page.getByRole('button', { name: 'زيادة' }).click();
+    await expect(page.getByLabel('الكمية')).toHaveValue('4');
+    await expect(page.getByText('100.00 ر.س').first()).toBeVisible();
+    // Stepping down returns to the minimum and then cannot go below it.
+    await page.getByRole('button', { name: 'إنقاص' }).click();
+    await expect(page.getByLabel('الكمية')).toHaveValue('2');
+    await expect(page.getByRole('button', { name: 'إنقاص' })).toBeDisabled();
+    await page.getByRole('button', { name: 'زيادة' }).click();
+    await expect(page.getByLabel('الكمية')).toHaveValue('4');
+
     await page.getByRole('link', { name: 'إتمام الشراء كضيف' }).click();
     await expect(page.getByRole('heading', { name: 'إتمام الشراء كضيف' })).toBeVisible();
+    await expect(page.getByText('100.00 ر.س').first()).toBeVisible();
 
     await page.getByLabel(/الاسم الكامل/).fill('عميل المؤسسة');
     await page.getByLabel(/رقم الجوال/).fill('0501234567');
@@ -119,4 +142,29 @@ test('guest can buy with fake payment and track the order (dev sales only)', asy
     await page.getByRole('button', { name: 'عرض الطلب' }).click();
     await expect(page.getByRole('heading', { name: new RegExp(orderReference) })).toBeVisible();
     await expect(page.getByText('مدفوع', { exact: true })).toBeVisible();
+});
+
+test('guest can order with delivery and cash on delivery (dev sales only)', async ({ page }) => {
+    test.skip(!process.env.E2E_SALES, 'requires dev sales mode + isolated e2e data');
+    const slug = process.env.E2E_PRODUCT_SLUG || 'e2e-fixed-price';
+
+    await page.goto(`/products/${slug}`);
+    await page.getByRole('button', { name: 'أضف إلى السلة' }).click();
+    await expect(page.getByText('أُضيف المنتج إلى السلة.')).toBeVisible();
+    await page.goto('/checkout');
+    await expect(page.getByRole('heading', { name: 'إتمام الشراء كضيف' })).toBeVisible();
+
+    await page.getByLabel(/الاسم الكامل/).fill('عميل المؤسسة');
+    await page.getByLabel(/رقم الجوال/).fill('0501234567');
+    await page.getByLabel('توصيل', { exact: true }).check();
+    // Server quote: subtotal 50.00 + delivery zone fee 15.00 = 65.00.
+    await page.getByLabel(/منطقة التوصيل/).selectOption('داخل المدينة');
+    await page.getByLabel(/العنوان/).fill('حي النرجس، شارع الأمير محمد');
+    await expect(page.getByText('65.00 ر.س')).toBeVisible();
+    await page.getByLabel(/الدفع عند الاستلام/).check();
+    await page.getByLabel(/أوافق على سياسات/).check();
+    await page.getByRole('button', { name: 'تأكيد الطلب' }).click();
+
+    await expect(page.getByText(/رمز تتبع طلبك/)).toBeVisible();
+    await expect(page.getByText('65.00 ر.س').first()).toBeVisible();
 });

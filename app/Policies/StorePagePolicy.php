@@ -24,12 +24,13 @@ class StorePagePolicy
 
     public function update(User $user, StorePage $page): bool
     {
-        return $user->hasAnyRole(User::ROLES);
+        // Presentation records are isolated; they are never edited by hand.
+        return ! $page->is_presentation && $user->hasAnyRole(User::ROLES);
     }
 
     public function delete(User $user, StorePage $page): bool
     {
-        return $user->hasAnyRole(['owner', 'admin']);
+        return ! $page->is_presentation && $user->hasAnyRole(['owner', 'admin']);
     }
 
     public function deleteAny(User $user): bool

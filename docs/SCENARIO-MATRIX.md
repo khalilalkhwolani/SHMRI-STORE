@@ -25,3 +25,12 @@
 | TC-020 | Min order quantity / order multiple | Enforced in cart add/update and re-validated at checkout; null = disabled | Pest |
 | TC-021 | Catalog re-import after owner edits | Price, stock, image, publish state and edits protected; idempotent, no duplicates | Pest |
 | TC-022 | Bundle restore on fresh catalog | PIM fields, media and opening stock (as stock movement) restored | Pest |
+| TC-023 | Managed hero banner + offers strip | Active hero (first by order) and up to 3 strip banners shown; inactive/presentation banners never shown; default headline when none | Pest (UxAndCheckoutQuoteTest) |
+| TC-024 | Admin content isolation | Banner/page admin queries and policies exclude presentation records | Pest |
+| TC-025 | Policy page order | Published merchant pages shared in admin sort order | Pest |
+| TC-026 | Checkout server quote | Pickup/delivery-zone/tax totals from server only; invalid method 422; closed when sales disabled | Pest + Playwright |
+| TC-027 | Price change cart → confirmation (HTTP) | Rejected with disclosure until acknowledged; order total = acknowledged price | Pest |
+| TC-028 | Stock out before confirmation (HTTP) | Order rejected, no reservation | Pest |
+| TC-029 | Network retry after lost response | Same session cookie + key + payload returns original order, one reservation | Pest |
+| TC-030 | Guest purchase journey (browser) | Add (min/multiple) → cart quantity steps + subtotal → guest checkout → payment → tracking; delivery + COD total incl. zone fee | Playwright (isolated e2e DB) |
+| TC-031 | e2e seed guard | Refuses production/non-test databases; idempotent fixture | Pest |

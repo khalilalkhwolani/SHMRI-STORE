@@ -21,6 +21,8 @@ export type Banner = {
     subtitle?: string | null;
     image_url?: string | null;
     link_url?: string | null;
+    button_label?: string | null;
+    placement?: 'hero' | 'strip';
 };
 
 export type ProductImage = {

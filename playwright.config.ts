@@ -15,9 +15,19 @@ export default defineConfig({
             : {}),
     },
     webServer: {
-        command: 'php artisan serve --host=127.0.0.1 --port=8000',
+        // Serve through the PHP binary on PATH directly instead of
+        // `artisan serve`: artisan re-spawns PHP_BINARY, which bypasses
+        // wrapper/ini setups (extensions then go missing and every page
+        // fatals). `php -S -t public` falls back to public/index.php for
+        // application routes and serves static assets as-is.
+        command: 'php -S 127.0.0.1:8000 -t public',
         url: 'http://127.0.0.1:8000/up',
         reuseExistingServer: !process.env.CI,
         timeout: 120_000,
+        env: {
+            // The built-in server is single-threaded by default; parallel
+            // browser tests need a few workers (ignored on Windows).
+            PHP_CLI_SERVER_WORKERS: '4',
+        },
     },
 });
