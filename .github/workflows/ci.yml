@@ -121,54 +121,15 @@ jobs:
           E2E_ADMIN_EMAIL: e2e-admin@example.test
           E2E_ADMIN_PASSWORD: ci-only-browser-test-password
         run: npm run test:e2e
-      # Isolated e2e sales data in the throwaway CI database only. Clearly
-      # labelled, never seeded in production (guard below + demo seeder
-      # hard-block), and it does not change the default inquiry mode.
+      # Guarded fixtures in the disposable CI test database only.
       - name: Seed isolated e2e sales data (CI database only)
         env:
           SESSION_DRIVER: file
           CACHE_STORE: file
-        run: |
-          php <<'PHP'
-          <?php
-          require 'vendor/autoload.php';
-          $app = require 'bootstrap/app.php';
-          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-          if (app()->environment('production')) {
-              fwrite(STDERR, "Refusing to seed e2e data in production.\n");
-              exit(1);
-          }
-          $category = App\Models\Category::query()->updateOrCreate(
-              ['slug' => 'e2e-category'],
-              ['name' => 'تصنيف اختبار e2e', 'sort_order' => 999, 'is_active' => true],
-          );
-          App\Models\Product::query()->updateOrCreate(
-              ['sku' => 'E2E-001'],
-              [
-                  'category_id' => $category->id,
-                  'name' => 'منتج اختبار e2e بسعر معتمد (تجريبي)',
-                  'slug' => 'e2e-fixed-price',
-                  'unit_label' => 'كرتون (تجريبي)',
-                  'price' => '25.00',
-                  'currency' => 'SAR',
-                  'price_type' => 'fixed',
-                  'stock_quantity' => 10,
-                  'low_stock_threshold' => 1,
-                  'status' => 'published',
-                  'published_at' => now(),
-              ],
-          );
-          app(App\Services\StoreSettings::class)->update([
-              'mode' => 'sales',
-              'sales_enabled' => true,
-              'pickup_enabled' => true,
-              'fake_payment_enabled' => true,
-          ]);
-          echo "e2e sales data seeded\n";
-          PHP
-      # Full purchase path: cart -> guest checkout -> fake payment -> guest
-      # tracking, on a mobile viewport, sales enabled for this step only.
-      - name: Run full purchase e2e (sales + fake payment, test only)
+        run: php artisan shmri:e2e-seed
+      # Run all three commercial journeys, serially against shared fixtures:
+      # bank transfer, cash on delivery, and unsupported delivery area.
+      - name: Run commercial acceptance e2e (test only)
         env:
           SESSION_DRIVER: file
           CACHE_STORE: file
@@ -176,7 +137,7 @@ jobs:
           STORE_SALES_ENABLED: true
           E2E_SALES: '1'
           E2E_PRODUCT_SLUG: e2e-fixed-price
-        run: npx playwright test --grep "guest can buy"
+        run: npx playwright test --grep "dev sales only" --workers=1
       - name: Upload Playwright traces on failure
         if: failure()
         uses: actions/upload-artifact@v4
