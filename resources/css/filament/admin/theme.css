@@ -1,0 +1,626 @@
+/*
+ * SHMRI admin theme — registered officially via Panel::viteTheme()
+ * in app/Providers/Filament/AdminPanelProvider.php.
+ *
+ * It imports Filament's own theme untouched, then refines Filament's
+ * public component classes (fi-*) with the SHMRI design tokens.
+ * Colour scales themselves are defined in the panel provider
+ * (->colors()), anchored on docs/BRAND-GUIDELINES.md §3; the panel
+ * font follows the merchant «خط المتجر» setting via ->font().
+ * No vendor files are modified and no heavy libraries are added.
+ */
+
+@import '../../../../vendor/filament/filament/resources/css/theme.css';
+
+@source '../../../../app/Filament';
+@source '../../../../resources/views/filament';
+
+/* ------------------------------------------------------------------ */
+/* Design tokens                                                       */
+/* ------------------------------------------------------------------ */
+
+:root {
+    /* Brand (mirrors the storefront tokens in resources/css/app.css) */
+    --shmri-brand: #008b49;
+    --shmri-brand-dark: #006638;
+    --shmri-brand-deep: #004d2b;
+    --shmri-brand-soft: #eaf4ee;
+    --shmri-charcoal: #222321;
+    --shmri-muted: #66736d;
+    --shmri-surface: #ffffff;
+    --shmri-surface-subtle: #f5f7f6;
+    --shmri-border: #e2e8e5;
+    --shmri-border-strong: #cdd8d2;
+    --shmri-border-control: #75847c;
+
+    /* Sidebar (dark green identity) */
+    --shmri-sidebar-bg-top: #003d22;
+    --shmri-sidebar-bg-bottom: #002a17;
+    --shmri-sidebar-text: #dff0e6;
+    --shmri-sidebar-muted: #a8d3b8;
+    --shmri-sidebar-hover: rgb(255 255 255 / 0.08);
+    --shmri-sidebar-active-bg: #ffffff;
+    --shmri-sidebar-active-text: #004d2b;
+
+    /* Shape & elevation: restrained, no heavy cards/shadows */
+    --shmri-radius-sm: 0.5rem;
+    --shmri-radius-md: 0.75rem;
+    --shmri-radius-lg: 1rem;
+    --shmri-shadow-sm: 0 1px 2px rgb(24 52 37 / 0.05);
+    --shmri-shadow-md: 0 8px 24px rgb(18 44 29 / 0.12);
+
+    /* Focus: visible on light and dark surfaces alike */
+    --shmri-focus: #006638;
+    --shmri-focus-on-dark: #74b98f;
+
+    /* Motion */
+    --shmri-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --shmri-dur-fast: 140ms;
+}
+
+/* ------------------------------------------------------------------ */
+/* Base: typography, surfaces, scrolling                               */
+/* ------------------------------------------------------------------ */
+
+.fi-body {
+    background-color: var(--shmri-surface-subtle);
+    color: var(--shmri-charcoal);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+}
+
+.dark .fi-body {
+    background-color: #101613;
+    color: #f5f7f6;
+}
+
+/* Arabic headings never take Latin letter-spacing. */
+.fi-header-heading,
+.fi-simple-header-heading,
+.fi-section-header-heading,
+.fi-sidebar-group-label,
+.fi-sidebar-item-label {
+    letter-spacing: 0;
+}
+
+.fi-header-heading {
+    font-size: 1.5rem;
+    font-weight: 800;
+    line-height: 1.35;
+}
+
+.fi-header-subheading {
+    font-size: 0.9375rem;
+    color: var(--shmri-muted);
+}
+
+.dark .fi-header-subheading {
+    color: #a8b8ae;
+}
+
+/* One scroll owner for the page; the sidebar nav scrolls on its own
+   without chaining into the page (no double-scroll fighting). */
+.fi-main-ctn {
+    min-width: 0;
+}
+
+.fi-sidebar-nav {
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(255 255 255 / 0.25) transparent;
+}
+
+.fi-sidebar-nav::-webkit-scrollbar {
+    width: 0.375rem;
+}
+
+.fi-sidebar-nav::-webkit-scrollbar-thumb {
+    background-color: rgb(255 255 255 / 0.22);
+    border-radius: 999px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Topbar: white, logo at the start (above the sidebar in RTL)        */
+/* ------------------------------------------------------------------ */
+
+.fi-topbar {
+    background-color: var(--shmri-surface);
+    box-shadow: none;
+    border-bottom: 1px solid var(--shmri-border);
+}
+
+.dark .fi-topbar {
+    background-color: #171d1a;
+    border-bottom-color: rgb(255 255 255 / 0.1);
+}
+
+.fi-topbar .fi-logo img,
+.fi-sidebar-header .fi-logo img {
+    width: auto;
+    object-fit: contain;
+}
+
+/* ------------------------------------------------------------------ */
+/* Sidebar: dark green identity                                        */
+/* ------------------------------------------------------------------ */
+
+.fi-sidebar {
+    background: linear-gradient(
+        180deg,
+        var(--shmri-sidebar-bg-top) 0%,
+        var(--shmri-sidebar-bg-bottom) 55%
+    );
+    color: var(--shmri-sidebar-text);
+}
+
+/* Mobile header inside the dark sidebar: the brand logo keeps its
+   original colours on a white plate so the charcoal lettering stays
+   legible; the asset itself is not recoloured. */
+.fi-body-has-topbar .fi-sidebar-header {
+    background: transparent;
+    box-shadow: none;
+}
+
+.fi-sidebar-header .fi-logo {
+    background-color: #ffffff;
+    border-radius: var(--shmri-radius-md);
+    padding: 0.375rem 0.75rem;
+}
+
+.fi-sidebar-nav {
+    padding-inline: 0.875rem;
+    padding-block: 1.25rem 1.5rem;
+    gap: 1.5rem;
+}
+
+.fi-sidebar-nav-groups {
+    gap: 1.5rem;
+}
+
+.fi-sidebar-group-label {
+    color: var(--shmri-sidebar-muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.5;
+}
+
+.fi-sidebar-group-btn {
+    border-radius: var(--shmri-radius-sm);
+    padding: 0.25rem 0.5rem;
+}
+
+.fi-sidebar-group-btn .fi-icon {
+    color: var(--shmri-sidebar-muted);
+}
+
+.fi-sidebar-group.fi-collapsible > .fi-sidebar-group-btn:hover,
+.fi-sidebar-group.fi-collapsible > .fi-sidebar-group-btn:focus-visible {
+    background-color: var(--shmri-sidebar-hover);
+}
+
+.fi-sidebar-group-items {
+    gap: 0.125rem;
+}
+
+.fi-sidebar-item-btn {
+    border-radius: 0.625rem;
+    padding: 0.5625rem 0.625rem;
+    min-height: 2.5rem;
+    transition:
+        background-color var(--shmri-dur-fast) var(--shmri-ease),
+        color var(--shmri-dur-fast) var(--shmri-ease);
+}
+
+.fi-sidebar-item-label {
+    color: var(--shmri-sidebar-text);
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.fi-sidebar-item-btn > .fi-icon {
+    color: var(--shmri-sidebar-muted);
+    transition: color var(--shmri-dur-fast) var(--shmri-ease);
+}
+
+.fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:hover,
+.fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:focus-visible {
+    background-color: var(--shmri-sidebar-hover);
+}
+
+.fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:hover .fi-sidebar-item-label,
+.fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:focus-visible .fi-sidebar-item-label {
+    color: #ffffff;
+}
+
+.fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:hover > .fi-icon,
+.fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:focus-visible > .fi-icon {
+    color: #ffffff;
+}
+
+/* Active item: white pill, deep-green text (10.02:1) — unmistakable
+   without relying on colour alone (bold label + filled surface). */
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+    background-color: var(--shmri-sidebar-active-bg);
+    box-shadow: var(--shmri-shadow-sm);
+}
+
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-sidebar-item-label {
+    color: var(--shmri-sidebar-active-text);
+    font-weight: 700;
+}
+
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-icon {
+    color: var(--shmri-brand-dark);
+}
+
+.fi-sidebar-item.fi-active .fi-sidebar-item-grouped-border-part {
+    background-color: var(--shmri-brand-dark);
+}
+
+.fi-sidebar .fi-sidebar-item-badge-ctn .fi-badge {
+    background-color: rgb(255 255 255 / 0.14);
+    color: #ffffff;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
+}
+
+.fi-sidebar-item.fi-active .fi-sidebar-item-badge-ctn .fi-badge {
+    background-color: var(--shmri-brand-soft);
+    color: var(--shmri-brand-deep);
+    box-shadow: inset 0 0 0 1px var(--shmri-border-strong);
+}
+
+/* Collapsed desktop sidebar: group triggers stay legible on dark. */
+.fi-sidebar-group-dropdown-trigger-btn {
+    border-radius: 0.625rem;
+}
+
+.fi-sidebar-group-dropdown-trigger-btn .fi-icon {
+    color: var(--shmri-sidebar-muted);
+}
+
+.fi-sidebar-group-dropdown-trigger-btn:hover,
+.fi-sidebar-group-dropdown-trigger-btn:focus-visible {
+    background-color: var(--shmri-sidebar-hover);
+}
+
+.fi-sidebar-group-dropdown-trigger-btn:hover .fi-icon,
+.fi-sidebar-group-dropdown-trigger-btn:focus-visible .fi-icon {
+    color: #ffffff;
+}
+
+.fi-sidebar-group.fi-active .fi-sidebar-group-dropdown-trigger-btn {
+    background-color: var(--shmri-sidebar-active-bg);
+}
+
+.fi-sidebar-group.fi-active .fi-sidebar-group-dropdown-trigger-btn .fi-icon {
+    color: var(--shmri-brand-dark);
+}
+
+/* Sidebar footer controls (user menu / notifications when positioned
+   in the sidebar) inherit the dark identity. */
+.fi-sidebar-footer {
+    border-top-color: rgb(255 255 255 / 0.14);
+}
+
+.fi-sidebar .fi-user-menu-trigger,
+.fi-sidebar .fi-sidebar-database-notifications-btn {
+    border-radius: 0.625rem;
+    color: var(--shmri-sidebar-text);
+}
+
+.fi-sidebar .fi-user-menu-trigger:hover,
+.fi-sidebar .fi-user-menu-trigger:focus-visible,
+.fi-sidebar .fi-sidebar-database-notifications-btn:hover,
+.fi-sidebar .fi-sidebar-database-notifications-btn:focus-visible {
+    background-color: var(--shmri-sidebar-hover);
+}
+
+.fi-sidebar .fi-user-menu-trigger-text,
+.fi-sidebar .fi-sidebar-database-notifications-btn-label {
+    color: var(--shmri-sidebar-text);
+}
+
+.fi-sidebar .fi-user-menu-trigger .fi-icon,
+.fi-sidebar .fi-sidebar-database-notifications-btn > .fi-icon {
+    color: var(--shmri-sidebar-muted);
+}
+
+/* Keyboard focus inside the sidebar: bright ring on dark green. */
+.fi-sidebar :focus-visible {
+    outline: 2px solid var(--shmri-focus-on-dark);
+    outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Surfaces: sections, tabs, dropdowns, modals                         */
+/* ------------------------------------------------------------------ */
+
+.fi-section:not(.fi-section-not-contained):not(.fi-aside),
+.fi-section.fi-aside > .fi-section-content-ctn,
+.fi-tabs:not(.fi-contained),
+.fi-empty-state:not(.fi-empty-state-not-contained) {
+    border-radius: var(--shmri-radius-lg);
+    box-shadow: var(--shmri-shadow-sm);
+}
+
+html:not(.dark) .fi-section:not(.fi-section-not-contained):not(.fi-aside):not(.fi-secondary),
+html:not(.dark) .fi-section.fi-aside > .fi-section-content-ctn,
+html:not(.dark) .fi-tabs:not(.fi-contained),
+html:not(.dark) .fi-empty-state:not(.fi-empty-state-not-contained) {
+    background-color: var(--shmri-surface);
+    box-shadow:
+        var(--shmri-shadow-sm),
+        inset 0 0 0 1px var(--shmri-border);
+}
+
+.fi-section-header-heading {
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.fi-section-header-description {
+    color: var(--shmri-muted);
+}
+
+.dark .fi-section-header-description {
+    color: #a8b8ae;
+}
+
+.fi-tabs-item {
+    border-radius: var(--shmri-radius-sm);
+    min-height: 2.5rem;
+}
+
+html:not(.dark) .fi-tabs-item.fi-active {
+    background-color: var(--shmri-brand-soft);
+}
+
+.fi-tabs-item.fi-active .fi-tabs-item-label,
+.fi-tabs-item.fi-active > .fi-icon {
+    color: var(--shmri-brand-deep);
+    font-weight: 700;
+}
+
+.dark .fi-tabs-item.fi-active .fi-tabs-item-label,
+.dark .fi-tabs-item.fi-active > .fi-icon {
+    color: #a8d3b8;
+}
+
+.fi-dropdown-panel,
+.fi-modal-window {
+    border-radius: var(--shmri-radius-lg);
+    box-shadow: var(--shmri-shadow-md);
+}
+
+html:not(.dark) .fi-dropdown-panel {
+    box-shadow:
+        var(--shmri-shadow-md),
+        inset 0 0 0 1px var(--shmri-border);
+}
+
+/* ------------------------------------------------------------------ */
+/* Buttons, links, badges                                              */
+/* ------------------------------------------------------------------ */
+
+.fi-btn {
+    border-radius: 0.625rem;
+    font-weight: 600;
+    min-height: 2.5rem;
+    transition:
+        background-color var(--shmri-dur-fast) var(--shmri-ease),
+        color var(--shmri-dur-fast) var(--shmri-ease),
+        box-shadow var(--shmri-dur-fast) var(--shmri-ease);
+}
+
+.fi-btn.fi-size-xs,
+.fi-btn.fi-size-sm {
+    min-height: 2rem;
+}
+
+.fi-icon-btn {
+    border-radius: var(--shmri-radius-sm);
+}
+
+.fi-link {
+    font-weight: 600;
+}
+
+.fi-badge {
+    border-radius: 999px;
+    font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ */
+/* Forms: fields, labels, errors                                       */
+/* ------------------------------------------------------------------ */
+
+.fi-input-wrp {
+    border-radius: 0.625rem;
+    box-shadow: none;
+}
+
+html:not(.dark) .fi-input-wrp {
+    box-shadow: inset 0 0 0 1px var(--shmri-border-strong);
+}
+
+html:not(.dark) .fi-input-wrp:not(.fi-disabled):hover {
+    box-shadow: inset 0 0 0 1px var(--shmri-border-control);
+}
+
+.fi-input-wrp:not(.fi-disabled):focus-within {
+    box-shadow: 0 0 0 2px var(--shmri-focus);
+}
+
+.fi-input-wrp.fi-invalid:not(.fi-disabled):focus-within {
+    box-shadow: 0 0 0 2px #b42318;
+}
+
+.fi-fo-field-label-content {
+    font-weight: 600;
+}
+
+.fi-fo-field-wrp-error-message {
+    color: #b42318;
+    font-weight: 500;
+}
+
+.dark .fi-fo-field-wrp-error-message {
+    color: #f6aca4;
+}
+
+/* ------------------------------------------------------------------ */
+/* States: empty, loading, notifications, callouts                     */
+/* ------------------------------------------------------------------ */
+
+.fi-empty-state-icon-bg {
+    background-color: var(--shmri-brand-soft);
+}
+
+.fi-empty-state-icon-bg .fi-icon {
+    color: var(--shmri-brand-dark);
+}
+
+.dark .fi-empty-state-icon-bg {
+    background-color: rgb(0 139 73 / 0.18);
+}
+
+.dark .fi-empty-state-icon-bg .fi-icon {
+    color: #74b98f;
+}
+
+.fi-empty-state-description {
+    color: var(--shmri-muted);
+}
+
+.dark .fi-empty-state-description {
+    color: #a8b8ae;
+}
+
+.fi-no-notification {
+    border-radius: var(--shmri-radius-md);
+    box-shadow: var(--shmri-shadow-md);
+}
+
+.fi-callout {
+    border-radius: var(--shmri-radius-md);
+}
+
+.fi-loading-indicator {
+    color: var(--shmri-brand-dark);
+}
+
+.dark .fi-loading-indicator {
+    color: #74b98f;
+}
+
+/* ------------------------------------------------------------------ */
+/* Login / simple layout                                               */
+/* ------------------------------------------------------------------ */
+
+.fi-simple-layout {
+    background:
+        radial-gradient(60rem 30rem at 85% -10%, rgb(0 139 73 / 0.14), transparent 60%),
+        var(--shmri-surface-subtle);
+}
+
+.dark .fi-simple-layout {
+    background:
+        radial-gradient(60rem 30rem at 85% -10%, rgb(0 139 73 / 0.2), transparent 60%),
+        #101613;
+}
+
+.fi-simple-main {
+    border-radius: var(--shmri-radius-lg);
+    box-shadow: var(--shmri-shadow-md);
+}
+
+html:not(.dark) .fi-simple-main {
+    box-shadow:
+        var(--shmri-shadow-md),
+        inset 0 0 0 1px var(--shmri-border);
+}
+
+/* ------------------------------------------------------------------ */
+/* Focus visibility (content area)                                     */
+/* ------------------------------------------------------------------ */
+
+.fi-main :focus-visible,
+.fi-topbar :focus-visible,
+.fi-simple-main :focus-visible {
+    outline: 2px solid var(--shmri-focus);
+    outline-offset: 2px;
+}
+
+.dark .fi-main :focus-visible,
+.dark .fi-topbar :focus-visible,
+.dark .fi-simple-main :focus-visible {
+    outline-color: var(--shmri-focus-on-dark);
+}
+
+/* Filament buttons/inputs already draw their own focus rings; avoid
+   doubling them with the generic outline above. */
+.fi-main .fi-btn:focus-visible,
+.fi-main .fi-icon-btn:focus-visible,
+.fi-topbar .fi-icon-btn:focus-visible,
+.fi-simple-main .fi-btn:focus-visible {
+    outline: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Reduced motion                                                      */
+/* ------------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+    .fi-sidebar,
+    .fi-sidebar-item-btn,
+    .fi-sidebar-item-btn > .fi-icon,
+    .fi-btn,
+    .fi-tabs-item,
+    .fi-sidebar-close-overlay {
+        transition: none;
+    }
+
+    .fi-loading-indicator {
+        animation-duration: 2.4s;
+    }
+}
+
+/* Mobile: stat cards and widget grids must never overflow the viewport. */
+.fi-wi-stats-overview,
+.fi-wi-stats-overview-stat,
+.fi-section,
+.fi-ta-ctn {
+    min-width: 0;
+    max-width: 100%;
+}
+.fi-wi-stats-overview-stat-description,
+.fi-section-header-description {
+    overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+    .fi-main {
+        overflow-x: clip;
+    }
+}
+@media (max-width: 640px) {
+    .fi-wi-stats-overview {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+    .fi-section,
+    .fi-section-content-ctn,
+    .fi-section-header {
+        width: auto !important;
+        max-width: 100% !important;
+    }
+}
+.fi-section-header-description,
+.fi-wi-stats-overview-stat-description {
+    white-space: normal !important;
+}
+.fi-grid-col,
+.fi-sc-component {
+    min-width: 0 !important;
+}
+.fi-section {
+    grid-template-columns: minmax(0, 1fr);
+}

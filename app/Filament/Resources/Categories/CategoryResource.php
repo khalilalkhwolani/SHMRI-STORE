@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Categories;
 use App\Filament\Resources\Categories\Pages\CreateCategory;
 use App\Filament\Resources\Categories\Pages\EditCategory;
 use App\Filament\Resources\Categories\Pages\ListCategories;
+use App\Filament\Support\TableDefaults;
 use App\Models\Category;
 use Closure;
 use Filament\Actions\Action;
@@ -20,6 +21,8 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -37,7 +40,7 @@ class CategoryResource extends Resource
 
     protected static ?int $navigationSort = 2;
 
-    protected static string|\UnitEnum|null $navigationGroup = 'الكتالوج';
+    protected static string|\UnitEnum|null $navigationGroup = 'المنتجات والمخزون';
 
     public static function form(Schema $schema): Schema
     {
@@ -82,25 +85,34 @@ class CategoryResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->columns([
+        return TableDefaults::apply($table, 'لا توجد تصنيفات بعد', 'أضف تصنيفًا رئيسيًا مثل البلاستيك أو الورقيات، ثم أضف تصنيفات فرعية تحته عند الحاجة.', 'heroicon-o-squares-2x2', 'ابحث باسم التصنيف…')->columns([
             TextColumn::make('name')->label('التصنيف')->searchable()->sortable()
                 ->formatStateUsing(fn (Category $record): string => $record->parent_id === null
                     ? $record->name
                     : '— '.$record->name),
             TextColumn::make('parent.name')->label('التصنيف الرئيسي')->placeholder('رئيسي')->sortable(),
-            TextColumn::make('slug')->label('الرابط'),
-            TextColumn::make('sort_order')->label('الترتيب')->sortable(),
+            TextColumn::make('slug')->label('الرابط')->searchable()->visibleFrom('md')->toggleable(),
+            TextColumn::make('sort_order')->label('الترتيب')->sortable()->visibleFrom('md'),
             TextColumn::make('products_count')->label('عدد المنتجات')->counts('products'),
             IconColumn::make('is_active')->label('نشط')->boolean(),
+        ])->filters([
+            TernaryFilter::make('is_active')->label('نشط'),
+            SelectFilter::make('parent_id')->label('النوع')
+                ->options(['root' => 'تصنيفات رئيسية فقط', 'child' => 'تصنيفات فرعية فقط'])
+                ->query(fn ($query, array $data) => match ($data['value'] ?? null) {
+                    'root' => $query->whereNull('parent_id'),
+                    'child' => $query->whereNotNull('parent_id'),
+                    default => $query,
+                }),
         ])->recordActions([
-            EditAction::make()->label('تعديل'),
+            EditAction::make()->label('تعديل')->icon('heroicon-o-pencil-square'),
             Action::make('toggleActive')
                 ->authorize('update')
                 ->label(fn (Category $record): string => $record->is_active ? 'تعطيل' : 'تفعيل')
                 ->icon(fn (Category $record): string => $record->is_active ? 'heroicon-o-eye-slash' : 'heroicon-o-check-circle')
                 ->color(fn (Category $record): string => $record->is_active ? 'gray' : 'success')
                 ->action(fn (Category $record) => $record->update(['is_active' => ! $record->is_active])),
-            DeleteAction::make()->label('أرشفة'),
+            DeleteAction::make()->label('أرشفة')->icon('heroicon-o-archive-box'),
         ])->toolbarActions([
             BulkActionGroup::make([DeleteBulkAction::make()->label('أرشفة المحدد')]),
         ]);

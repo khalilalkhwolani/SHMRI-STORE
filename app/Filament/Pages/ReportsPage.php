@@ -35,9 +35,9 @@ class ReportsPage extends Page
 
     protected static ?string $title = 'التقارير والتصدير';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 2;
 
-    protected static string|UnitEnum|null $navigationGroup = 'العمليات';
+    protected static string|UnitEnum|null $navigationGroup = 'المبيعات والعمليات';
 
     protected static ?string $slug = 'reports';
 
@@ -76,6 +76,7 @@ class ReportsPage extends Page
 
         return $schema->components([
             Section::make('تصفية التقرير')
+                ->icon('heroicon-o-funnel')
                 ->description('بيانات المؤسسة فقط؛ بيانات العرض مستبعدة دائمًا. تقارير المبيعات والتحصيل للمالك/المشرف فقط، وكل تصدير يُسجَّل في سجل التدقيق.')
                 ->schema([
                     Select::make('type')->label('نوع التقرير')->required()->options($types)->live(),
@@ -100,8 +101,8 @@ class ReportsPage extends Page
                 ->livewireSubmitHandler('previewReport')
                 ->footer([
                     Actions::make([
-                        Action::make('preview')->label('عرض التقرير')->submit('previewReport'),
-                        Action::make('export')->label('تصدير CSV')->color('success')
+                        Action::make('preview')->label('عرض التقرير')->icon('heroicon-o-eye')->submit('previewReport'),
+                        Action::make('export')->label('تصدير CSV')->icon('heroicon-o-arrow-down-tray')->color('success')
                             ->action(fn () => $this->export()),
                     ]),
                 ]),

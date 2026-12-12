@@ -6,7 +6,12 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
     plugins: [
         laravel({
-            input: ['resources/css/app.css', 'resources/js/app.ts'],
+            input: [
+                'resources/css/app.css',
+                'resources/js/app.ts',
+                // Filament admin theme (Panel::viteTheme in AdminPanelProvider).
+                'resources/css/filament/admin/theme.css',
+            ],
             refresh: true,
         }),
         vue({

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Orders\RelationManagers;
 
+use App\Filament\Support\TableDefaults;
 use App\Models\OrderReturn;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
@@ -31,7 +32,7 @@ class ReturnsRelationManager extends RelationManager
 
     public function table(Table $table): Table
     {
-        return $table->columns([
+        return TableDefaults::apply($table, 'لا توجد استلامات مرتجع', 'عند استلام مرتجع كلي أو جزئي يظهر هنا بالكميات السليمة والتالفة والاسترداد المرتبط.', 'heroicon-o-arrow-uturn-left')->columns([
             TextColumn::make('received_at')->label('وقت الاستلام')->dateTime('Y-m-d H:i'),
             TextColumn::make('lines')->label('البنود المستلمة')
                 ->state(fn (OrderReturn $record): string => $record->items

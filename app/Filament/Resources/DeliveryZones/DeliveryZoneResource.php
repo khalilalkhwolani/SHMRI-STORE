@@ -5,6 +5,7 @@ namespace App\Filament\Resources\DeliveryZones;
 use App\Filament\Resources\DeliveryZones\Pages\CreateDeliveryZone;
 use App\Filament\Resources\DeliveryZones\Pages\EditDeliveryZone;
 use App\Filament\Resources\DeliveryZones\Pages\ListDeliveryZones;
+use App\Filament\Support\TableDefaults;
 use App\Models\DeliveryZone;
 use BackedEnum;
 use Filament\Actions\BulkActionGroup;
@@ -17,6 +18,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use UnitEnum;
 
@@ -41,7 +43,7 @@ class DeliveryZoneResource extends Resource
 
     protected static ?int $navigationSort = 3;
 
-    protected static string|UnitEnum|null $navigationGroup = 'العمليات';
+    protected static string|UnitEnum|null $navigationGroup = 'المبيعات والعمليات';
 
     public static function form(Schema $schema): Schema
     {
@@ -63,17 +65,22 @@ class DeliveryZoneResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->columns([
+        return TableDefaults::apply($table, 'لا توجد مناطق توصيل بعد', 'أضف مناطق التوصيل المعتمدة؛ المنطقة النشطة دون رسم معتمد تظهر للعميل معلنة لكن لا يمكن إتمام التوصيل إليها.', 'heroicon-o-truck', 'ابحث باسم المنطقة…')->columns([
             TextColumn::make('name')->label('المنطقة')->searchable()->sortable(),
             TextColumn::make('fee')->label('رسم التوصيل')->money('SAR')
                 ->placeholder('لا رسم معتمد — معلنة، الإتمام محجوب'),
-            TextColumn::make('delivery_time_text')->label('مدة التوصيل')->placeholder('—'),
-            IconColumn::make('free_delivery_included')->label('توصيل مجاني')->boolean(),
-            IconColumn::make('is_active')->label('نشطة')->boolean(),
-            TextColumn::make('sort_order')->label('الترتيب')->sortable(),
+            TextColumn::make('delivery_time_text')->label('مدة التوصيل')->placeholder('غير معلنة')->visibleFrom('md'),
+            IconColumn::make('free_delivery_included')->label('مشمولة بالمجاني')->boolean()->visibleFrom('lg'),
+            TextColumn::make('is_active')->label('الحالة')->badge()
+                ->formatStateUsing(fn ($state) => $state ? 'نشطة — تظهر للعميل' : 'غير نشطة — قريباً')
+                ->color(fn ($state) => $state ? 'success' : 'gray'),
+            TextColumn::make('sort_order')->label('الترتيب')->sortable()->visibleFrom('md'),
+        ])->filters([
+            TernaryFilter::make('is_active')->label('نشطة'),
+            TernaryFilter::make('free_delivery_included')->label('مشمولة بالتوصيل المجاني'),
         ])->recordActions([
-            EditAction::make()->label('تعديل'),
-            DeleteAction::make()->label('حذف'),
+            EditAction::make()->label('تعديل')->icon('heroicon-o-pencil-square'),
+            DeleteAction::make()->label('حذف')->icon('heroicon-o-trash'),
         ])->toolbarActions([
             BulkActionGroup::make([DeleteBulkAction::make()->label('حذف المحدد')]),
         ])->defaultSort('sort_order');

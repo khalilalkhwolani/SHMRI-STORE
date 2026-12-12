@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Products\RelationManagers;
 
+use App\Filament\Support\TableDefaults;
 use App\Models\Product;
 use App\Models\ProductImage;
 use Filament\Actions\Action;
@@ -48,9 +49,15 @@ class ImagesRelationManager extends RelationManager
 
     public function table(Table $table): Table
     {
-        return $table
+        return TableDefaults::apply(
+            $table,
+            'لا توجد صور إضافية بعد',
+            'ارفع عدة صور دفعة واحدة من زر «رفع عدة صور»، ثم رتّبها أو عيّن أيًّا منها كصورة رئيسية.',
+            'heroicon-o-photo',
+            'ابحث بالنص البديل…',
+        )
             ->columns([
-                ImageColumn::make('image_path')->label('الصورة')->disk('public')->square(),
+                ImageColumn::make('image_path')->label('الصورة')->disk('public')->square()->imageHeight(56),
                 TextColumn::make('alt_text')->label('النص البديل')->placeholder('—')->searchable(),
                 TextColumn::make('sort_order')->label('الترتيب')->sortable(),
             ])

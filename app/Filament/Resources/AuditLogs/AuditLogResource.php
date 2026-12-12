@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\AuditLogs;
 
 use App\Filament\Resources\AuditLogs\Pages\ListAuditLogs;
+use App\Filament\Support\TableDefaults;
 use App\Models\AuditLog;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -22,7 +23,7 @@ class AuditLogResource extends Resource
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-clipboard-document-list';
 
-    protected static ?int $navigationSort = 12;
+    protected static ?int $navigationSort = 2;
 
     protected static string|\UnitEnum|null $navigationGroup = 'الإدارة';
 
@@ -33,12 +34,12 @@ class AuditLogResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table
+        return TableDefaults::apply($table, 'لا توجد سجلات تدقيق مطابقة', 'الإجراءات الحساسة في اللوحة تُوثَّق هنا بمن نفّذها وقيمها قبل وبعد. غيّر الفلاتر لعرض الكل.', 'heroicon-o-clipboard-document-list', 'ابحث بالفاعل أو الإجراء…')
             ->columns([
-                TextColumn::make('created_at')->label('التاريخ')->dateTime('Y-m-d H:i')->sortable(),
+                TextColumn::make('created_at')->label('التاريخ')->dateTime('Y-m-d H:i')->sortable()->visibleFrom('md'),
                 TextColumn::make('user.name')->label('الفاعل')->placeholder('النظام')->searchable(),
                 TextColumn::make('action')->label('الإجراء')->badge()->searchable(),
-                TextColumn::make('auditable_type')->label('السجل')
+                TextColumn::make('auditable_type')->label('السجل')->visibleFrom('md')
                     ->formatStateUsing(fn (?string $state, AuditLog $record): string => $state
                         ? class_basename($state).' #'.$record->auditable_id
                         : '—'),

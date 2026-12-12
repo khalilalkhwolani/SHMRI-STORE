@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Users;
 use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Filament\Resources\Users\Pages\EditUser;
 use App\Filament\Resources\Users\Pages\ListUsers;
+use App\Filament\Support\TableDefaults;
 use App\Models\User;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -13,7 +14,6 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
@@ -24,7 +24,7 @@ class UserResource extends Resource
 {
     protected static ?string $model = User::class;
 
-    protected static ?string $navigationLabel = 'الموظفون';
+    protected static ?string $navigationLabel = 'الموظفون والصلاحيات';
 
     protected static ?string $modelLabel = 'موظف';
 
@@ -32,7 +32,7 @@ class UserResource extends Resource
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-users';
 
-    protected static ?int $navigationSort = 10;
+    protected static ?int $navigationSort = 1;
 
     protected static string|\UnitEnum|null $navigationGroup = 'الإدارة';
 
@@ -75,18 +75,23 @@ class UserResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table
+        return TableDefaults::apply($table, 'لا يوجد موظفون بعد', 'أضف حسابات فريق المتجر وحدّد دور كل موظف؛ المالك وحده يستطيع منح دور المالك.', 'heroicon-o-users', 'ابحث بالاسم أو البريد…')
             ->columns([
                 TextColumn::make('name')->label('الاسم')->searchable()->sortable(),
-                TextColumn::make('email')->label('البريد')->searchable(),
+                TextColumn::make('email')->label('البريد')->searchable()->visibleFrom('md'),
                 TextColumn::make('role')->label('الدور')->badge()
                     ->formatStateUsing(fn (string $state): string => match ($state) {
                         'owner' => 'مالك',
                         'admin' => 'مدير',
                         default => 'موظف',
+                    })
+                    ->color(fn (string $state): string => match ($state) {
+                        'owner' => 'warning', 'admin' => 'info', default => 'gray',
                     }),
-                IconColumn::make('is_active')->label('نشط')->boolean(),
-                TextColumn::make('created_at')->label('أُنشئ')->dateTime('Y-m-d')->sortable(),
+                TextColumn::make('is_active')->label('الحساب')->badge()
+                    ->formatStateUsing(fn ($state) => $state ? 'نشط' : 'معطّل')
+                    ->color(fn ($state) => $state ? 'success' : 'danger'),
+                TextColumn::make('created_at')->label('أُنشئ')->dateTime('Y-m-d')->sortable()->visibleFrom('lg')->toggleable(),
             ])
             ->filters([
                 SelectFilter::make('role')->label('الدور')->options([
@@ -95,8 +100,8 @@ class UserResource extends Resource
                 TernaryFilter::make('is_active')->label('الحالة'),
             ])
             ->recordActions([
-                EditAction::make()->label('تعديل'),
-                DeleteAction::make()->label('حذف')->requiresConfirmation(),
+                EditAction::make()->label('تعديل')->icon('heroicon-o-pencil-square'),
+                DeleteAction::make()->label('حذف')->icon('heroicon-o-trash')->requiresConfirmation(),
             ])
             ->defaultSort('name');
     }

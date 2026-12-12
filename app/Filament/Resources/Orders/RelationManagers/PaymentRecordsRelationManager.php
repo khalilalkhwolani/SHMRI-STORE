@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Orders\RelationManagers;
 
+use App\Filament\Support\TableDefaults;
 use App\Models\OrderPaymentRecord;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
@@ -30,7 +31,7 @@ class PaymentRecordsRelationManager extends RelationManager
 
     public function table(Table $table): Table
     {
-        return $table->columns([
+        return TableDefaults::apply($table, 'لا توجد حركات تحصيل أو استرداد بعد', 'تُسجَّل هنا كل عملية تحصيل أو استرداد تتم من إجراءات «الدفع والتحصيل» أعلى الصفحة.', 'heroicon-o-banknotes')->columns([
             TextColumn::make('recorded_at')->label('الوقت')->dateTime('Y-m-d H:i'),
             TextColumn::make('type')->label('النوع')->badge()
                 ->formatStateUsing(fn (string $state) => OrderPaymentRecord::TYPE_LABELS[$state] ?? $state)

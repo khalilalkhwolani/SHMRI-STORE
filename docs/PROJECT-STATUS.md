@@ -491,3 +491,26 @@ scheduled in the foundation-gaps phase). Full record:
   invalid rejected + stale value falls back, switcher renders with
   previews), Playwright smoke 7 passed + commercial journeys 3/3,
   typecheck/build/Pint green, Tajawal vs Cairo screenshots compared.
+
+## Admin dashboard & backoffice UX (2026-12-13, Implemented/Tested)
+- Filament-native admin design system: official viteTheme + colors +
+  font following the store-font setting, dark-green sidebar with the
+  five commercial navigation groups (نظرة عامة، المبيعات والعمليات،
+  المنتجات والمخزون، المحتوى والتسويق، الإدارة), collapsible groups
+  and sidebar, permission-scoped items, RTL, reduced-motion, focus
+  visible. No vendor edits, no heavy libraries.
+- Dashboard: reorganized real-data indicators with defined calculations
+  (sales vs collection vs refunds separated, presentation excluded),
+  needs-action count, sales/orders chart with period filters,
+  operational alerts, permission-scoped quick actions, latest orders.
+  Money indicators are owner/admin only, matching money reports.
+- Product form in six tabs (basic, images, specs/packaging, pricing,
+  stock, publishing/SEO) with save/publish/preview header actions and
+  automatic editable slug; order detail grouped by state with actions
+  scoped by state and permission; all resource tables unified
+  (density, filters, empty states, mobile column visibility).
+- Verification: Pest 173 passed / 2235 assertions, Playwright smoke 7
+  passed + commercial journeys 3/3 on the isolated e2e database,
+  typecheck/build/Pint green, admin screenshots desktop + mobile
+  inspected with zero page errors. GitHub Actions on the final commit
+  to be checked in the Actions tab.

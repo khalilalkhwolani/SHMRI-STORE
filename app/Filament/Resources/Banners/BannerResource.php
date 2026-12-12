@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Banners;
 use App\Filament\Resources\Banners\Pages\CreateBanner;
 use App\Filament\Resources\Banners\Pages\EditBanner;
 use App\Filament\Resources\Banners\Pages\ListBanners;
+use App\Filament\Support\TableDefaults;
 use App\Models\Banner;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -14,9 +15,11 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
+use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -37,9 +40,9 @@ class BannerResource extends Resource
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-photo';
 
-    protected static ?int $navigationSort = 6;
+    protected static ?int $navigationSort = 1;
 
-    protected static string|\UnitEnum|null $navigationGroup = 'المحتوى';
+    protected static string|\UnitEnum|null $navigationGroup = 'المحتوى والتسويق';
 
     public static function getEloquentQuery(): Builder
     {
@@ -75,18 +78,21 @@ class BannerResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->columns([
-            TextColumn::make('title')->label('العنوان')->searchable(),
+        return TableDefaults::apply($table, 'لا توجد بنرات بعد', 'أضف البنر الرئيسي للصفحة الرئيسية أو بنرات شريط العروض، وفعّل ما تريد ظهوره للعملاء.', 'heroicon-o-photo', 'ابحث بعنوان البنر…')->columns([
+            ImageColumn::make('image_path')->label('الصورة')->disk('public')->imageHeight(44),
+            TextColumn::make('title')->label('العنوان')->searchable()->wrap()
+                ->description(fn (Banner $record): ?string => $record->subtitle),
             TextColumn::make('placement')->label('الموضع')->badge()
                 ->formatStateUsing(fn (string $state): string => $state === 'hero' ? 'البنر الرئيسي' : 'شريط العروض'),
-            TextColumn::make('sort_order')->label('الترتيب')->sortable(),
+            TextColumn::make('sort_order')->label('الترتيب')->sortable()->visibleFrom('md'),
             ToggleColumn::make('is_active')->label('مفعّل'),
         ])->filters([
+            TernaryFilter::make('is_active')->label('مفعّل'),
             SelectFilter::make('placement')->label('الموضع')->options([
                 'hero' => 'البنر الرئيسي',
                 'strip' => 'شريط العروض',
             ]),
-        ])->recordActions([EditAction::make()->label('تعديل'), DeleteAction::make()->label('حذف')])
+        ])->recordActions([EditAction::make()->label('تعديل')->icon('heroicon-o-pencil-square'), DeleteAction::make()->label('حذف')->icon('heroicon-o-trash')])
             ->defaultSort('sort_order')
             ->reorderable('sort_order');
     }
