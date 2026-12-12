@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Order;
+use App\Models\OrderReturn;
 use App\Models\OrderStatusHistory;
 use App\Models\Product;
 use App\Models\User;
@@ -189,57 +190,272 @@ class OrderService
     }
 
     /**
-     * Returned goods received: sound units restock once; damaged units are
-     * documented (return_damaged movement) and never restocked. Refund
-     * pending if any payment was received.
+     * Receive returned goods, fully or partially, per order item.
      *
-     * @param  array<int, int>  $damagedQuantities  product_id => damaged units
-     *                                              (default: everything sound)
+     * Lines: order_item_id => ['sound' => int, 'damaged' => int].
+     * Sound units restock exactly once through InventoryService; damaged
+     * units are documented (`return_damaged`) and never restock. The
+     * cumulative returned quantity per item (across all receipts) can
+     * never exceed the sold quantity. Receipts accumulate: the order
+     * stays `partially_received` until every sold unit is back, then
+     * `received` + fulfilment `returned`.
+     *
+     * Idempotent per order: replaying the same idempotency key with the
+     * same content returns the original receipt with no new stock or
+     * money movement; the same key with different content is rejected.
+     *
+     * An optional refund amount is booked in the collection ledger in
+     * the same transaction and linked to the receipt; it can never
+     * exceed the net amount held (ledger rule). The refund amount is
+     * determined by the admin (no automatic proration of shipping/tax
+     * is invented); see suggestedReturnRefundMinor() for a prefill.
+     *
+     * @param  array<int, array{sound?: int, damaged?: int}>  $lines
      */
-    public function receiveReturn(Order $order, ?User $actor = null, array $damagedQuantities = []): Order
-    {
-        return DB::transaction(function () use ($order, $actor, $damagedQuantities): Order {
+    public function receivePartialReturn(
+        Order $order,
+        array $lines,
+        string $idempotencyKey,
+        ?User $actor = null,
+        ?string $refundAmount = null,
+        string $refundMethod = 'bank_transfer',
+        ?string $refundReference = null,
+        ?string $note = null,
+    ): OrderReturn {
+        $normalized = $this->normalizeReturnLines($lines);
+        if ($normalized === []) {
+            throw ValidationException::withMessages(['return' => 'حدّد كمية مسترجعة واحدة على الأقل.']);
+        }
+        if (trim($idempotencyKey) === '') {
+            throw ValidationException::withMessages(['return' => 'مفتاح عدم التكرار مطلوب لاستلام المرتجع.']);
+        }
+        $keyHash = hash('sha256', trim($idempotencyKey));
+        $fingerprint = hash('sha256', json_encode([
+            'lines' => $normalized,
+            'refund_amount' => $refundAmount,
+            'refund_method' => $refundAmount !== null ? $refundMethod : null,
+            'refund_reference' => $refundReference,
+        ], JSON_UNESCAPED_UNICODE));
+
+        return DB::transaction(function () use ($order, $normalized, $keyHash, $fingerprint, $actor, $refundAmount, $refundMethod, $refundReference, $note): OrderReturn {
             $locked = $this->lockOrder($order);
-            $this->assertTransition('return_status', $locked->return_status, 'received', Order::RETURN_TRANSITIONS);
-            $products = $this->lockedProductsFor($locked);
-            foreach ($damagedQuantities as $productId => $damaged) {
-                if (! isset($products[(int) $productId]) || ! is_int($damaged)
-                    || $damaged < 0 || $damaged > $this->itemQuantity($locked, (int) $productId)) {
+
+            $existing = OrderReturn::query()
+                ->where('order_id', $locked->id)
+                ->where('idempotency_key_hash', $keyHash)
+                ->first();
+            if ($existing !== null) {
+                if (! hash_equals($existing->content_fingerprint, $fingerprint)) {
                     throw ValidationException::withMessages([
-                        'return' => 'كمية التالف لمنتج ما تتجاوز كمية الطلب أو المنتج غير موجود في الطلب.',
+                        'return' => 'مفتاح عدم التكرار مستخدم سابقًا بمحتوى مختلف لهذا الطلب.',
+                    ]);
+                }
+
+                return $existing; // replay: no stock/money movement again
+            }
+
+            if (! in_array($locked->return_status, ['approved', 'partially_received'], true)) {
+                throw ValidationException::withMessages([
+                    'return_status' => 'استلام المرتجع يتطلب استرجاعًا معتمدًا؛ الحالة الحالية «'.$locked->return_status.'».',
+                ]);
+            }
+            if (! in_array($locked->fulfillment_status, ['delivered', 'picked_up'], true)) {
+                throw ValidationException::withMessages(['return' => 'البضاعة لم تُسلَّم للعميل؛ لا استرجاع قبل الاستلام.']);
+            }
+
+            $items = $locked->items()->whereIn('id', array_keys($normalized))->get()->keyBy('id');
+            foreach ($normalized as $itemId => $line) {
+                $item = $items->get($itemId);
+                if ($item === null) {
+                    throw ValidationException::withMessages(['return' => 'بند الاسترجاع لا ينتمي لهذا الطلب.']);
+                }
+                $alreadyReturned = $item->returnedQuantity();
+                if ($alreadyReturned + $line['sound'] + $line['damaged'] > $item->quantity) {
+                    throw ValidationException::withMessages([
+                        'return' => 'كمية استرجاع «'.$item->name.'» تتجاوز المباع مطروحًا منه المسترجع سابقًا (المتبقي القابل للاسترجاع: '
+                            .max(0, $item->quantity - $alreadyReturned).').',
                     ]);
                 }
             }
+
+            // Lock product rows in ascending id order (consistent order).
+            $products = $this->lockedProductsFor($locked);
+
+            $receipt = OrderReturn::query()->create([
+                'order_id' => $locked->id,
+                'user_id' => $actor?->id,
+                'idempotency_key_hash' => $keyHash,
+                'content_fingerprint' => $fingerprint,
+                'refund_amount' => $refundAmount !== null ? Money::toDecimal(Money::toMinor($refundAmount)) : null,
+                'note' => $note !== null ? mb_substr($note, 0, 190) : null,
+                'received_at' => now(),
+            ]);
+
+            $soundTotal = 0;
             $damagedTotal = 0;
-            foreach ($products as $productId => $product) {
-                $quantity = $this->itemQuantity($locked, $productId);
-                $damaged = (int) ($damagedQuantities[$productId] ?? 0);
-                $damagedTotal += $damaged;
-                if ($quantity - $damaged > 0) {
-                    $this->inventory->returnForOrder($product, $quantity - $damaged, $locked, $actor?->id);
+            foreach ($normalized as $itemId => $line) {
+                $item = $items->get($itemId);
+                $receipt->items()->create([
+                    'order_item_id' => $item->id,
+                    'product_id' => $item->product_id,
+                    'quantity_sound' => $line['sound'],
+                    'quantity_damaged' => $line['damaged'],
+                ]);
+                $soundTotal += $line['sound'];
+                $damagedTotal += $line['damaged'];
+                $product = $item->product_id !== null ? ($products[$item->product_id] ?? null) : null;
+                if ($product !== null && $line['sound'] > 0) {
+                    $this->inventory->returnForOrder($product, $line['sound'], $locked, $actor?->id);
                 }
-                if ($damaged > 0) {
-                    $this->inventory->recordDamagedReturn($product, $damaged, $locked, $actor?->id);
+                if ($product !== null && $line['damaged'] > 0) {
+                    $this->inventory->recordDamagedReturn($product, $line['damaged'], $locked, $actor?->id);
                 }
             }
+
+            $fullyReturned = $locked->items()->get()
+                ->every(fn ($item): bool => $item->returnedQuantity() >= $item->quantity);
             $from = $locked->return_status;
-            $locked->return_status = 'received';
-            $locked->fulfillment_status = 'returned';
-            if (in_array($locked->payment_status, ['paid', 'partially_paid'], true)) {
+            $target = $fullyReturned ? 'received' : 'partially_received';
+            $this->assertTransition('return_status', $from, $target, Order::RETURN_TRANSITIONS);
+            $locked->return_status = $target;
+            if ($fullyReturned) {
+                $locked->fulfillment_status = 'returned';
+            }
+            $locked->unsetRelation('paymentRecords');
+            if ($refundAmount === null && $fullyReturned && $locked->netCollectedMinor() > 0
+                && in_array($locked->payment_status, ['paid', 'partially_paid'], true)) {
                 $this->setPaymentStatus($locked, 'refund_pending', $actor, 'استلام مرتجع مدفوع كليًا/جزئيًا');
             }
             $locked->save();
-            $note = $damagedTotal > 0
-                ? 'استلام المرتجع: السليم عاد للمخزون، والتالف ('.$damagedTotal.') موثق ولا يعود للقابل للبيع'
-                : 'استلام المرتجع وإعادته للمخزون';
-            $this->record($locked, 'return_status', $from, 'received', $actor, $note);
+
+            if ($refundAmount !== null) {
+                // Same transaction: a rejected refund rolls the receipt back.
+                $record = app(PaymentLedgerService::class)->recordRefund(
+                    $locked, $refundAmount, $refundMethod, $refundReference, $actor,
+                    'استرداد مرتبط باستلام مرتجع #'.$receipt->id,
+                );
+                $receipt->forceFill(['refund_record_id' => $record->id])->save();
+            }
+
+            $historyNote = 'استلام مرتجع'.($fullyReturned ? ' كامل' : ' جزئي')
+                .': سليم '.$soundTotal.' عاد للمخزون، تالف '.$damagedTotal.' موثق ولا يعود للقابل للبيع'
+                .($refundAmount !== null ? '، واسترداد '.$refundAmount.' ر.س في سجل التحصيل' : '');
+            $this->record($locked, 'return_status', $from, $target, $actor, $historyNote);
             $this->audit->log('order.return_received', $locked, ['return_status' => $from], [
-                'return_status' => 'received',
-                'damaged_quantities' => $damagedQuantities,
+                'return_status' => $target,
+                'order_return_id' => $receipt->id,
+                'lines' => $normalized,
+                'refund_amount' => $refundAmount,
             ], $actor);
+
+            return $receipt->fresh('items');
+        });
+    }
+
+    /**
+     * Prefill suggestion only: value of the returned units at snapshot
+     * unit prices, capped at the net amount held. Shipping/tax proration
+     * is a merchant policy decision and is never invented here.
+     *
+     * @param  array<int, array{sound?: int, damaged?: int}>  $lines
+     */
+    public function suggestedReturnRefundMinor(Order $order, array $lines): int
+    {
+        $normalized = $this->normalizeReturnLines($lines);
+        $items = $order->items()->whereIn('id', array_keys($normalized))->get()->keyBy('id');
+        $sum = 0;
+        foreach ($normalized as $itemId => $line) {
+            $item = $items->get($itemId);
+            if ($item !== null) {
+                $sum += Money::toMinor((string) $item->unit_price) * ($line['sound'] + $line['damaged']);
+            }
+        }
+
+        return min($sum, max(0, $order->netCollectedMinor()));
+    }
+
+    /**
+     * Legacy full receipt: everything still returnable, with damaged
+     * quantities given per product. Delegates to the partial receipt so
+     * stock/money rules live in exactly one place.
+     *
+     * @param  array<int, int>  $damagedQuantities  product_id => damaged units
+     */
+    public function receiveReturn(Order $order, ?User $actor = null, array $damagedQuantities = []): Order
+    {
+        $fresh = $order->fresh('items');
+        $lines = [];
+        $damagedLeft = [];
+        foreach ($damagedQuantities as $productId => $damaged) {
+            if (! is_int($damaged) || $damaged < 0) {
+                throw ValidationException::withMessages(['return' => 'كمية التالف غير صالحة.']);
+            }
+            $damagedLeft[(int) $productId] = $damaged;
+        }
+        foreach ($fresh->items as $item) {
+            $returnable = $item->returnableQuantity();
+            if ($returnable < 1) {
+                continue;
+            }
+            $damaged = min($returnable, $damagedLeft[$item->product_id] ?? 0);
+            if ($item->product_id !== null && isset($damagedLeft[$item->product_id])) {
+                $damagedLeft[$item->product_id] -= $damaged;
+            }
+            $lines[$item->id] = ['sound' => $returnable - $damaged, 'damaged' => $damaged];
+        }
+        foreach ($damagedLeft as $left) {
+            if ($left > 0) {
+                throw ValidationException::withMessages([
+                    'return' => 'كمية التالف لمنتج ما تتجاوز كمية الطلب أو المنتج غير موجود في الطلب.',
+                ]);
+            }
+        }
+        $this->receivePartialReturn($fresh, $lines, 'full-receipt-'.bin2hex(random_bytes(16)), $actor);
+
+        return $order->fresh();
+    }
+
+    /** Close a fully received return once no money is held for it. */
+    public function closeReturn(Order $order, ?User $actor = null): Order
+    {
+        return DB::transaction(function () use ($order, $actor): Order {
+            $locked = $this->lockOrder($order);
+            $this->assertTransition('return_status', $locked->return_status, 'closed', Order::RETURN_TRANSITIONS);
+            $locked->unsetRelation('paymentRecords');
+            if ($locked->netCollectedMinor() > 0) {
+                throw ValidationException::withMessages([
+                    'return' => 'لا يُغلق الاسترجاع وما زال مبلغ محصّل بيد المتجر؛ سجّل الاسترداد أولًا.',
+                ]);
+            }
+            $locked->return_status = 'closed';
+            $locked->save();
+            $this->record($locked, 'return_status', 'received', 'closed', $actor, 'إغلاق الاسترجاع بعد تسوية المبلغ');
+            $this->audit->log('order.return_closed', $locked, ['return_status' => 'received'], ['return_status' => 'closed'], $actor);
 
             return $locked;
         });
+    }
+
+    /**
+     * @param  array<int, array{sound?: int, damaged?: int}>  $lines
+     * @return array<int, array{sound: int, damaged: int}>
+     */
+    private function normalizeReturnLines(array $lines): array
+    {
+        $normalized = [];
+        foreach ($lines as $itemId => $line) {
+            $sound = $line['sound'] ?? 0;
+            $damaged = $line['damaged'] ?? 0;
+            if (! is_int($sound) || ! is_int($damaged) || $sound < 0 || $damaged < 0) {
+                throw ValidationException::withMessages(['return' => 'كميات الاسترجاع يجب أن تكون أعدادًا صحيحة غير سالبة.']);
+            }
+            if ($sound + $damaged > 0) {
+                $normalized[(int) $itemId] = ['sound' => $sound, 'damaged' => $damaged];
+            }
+        }
+        ksort($normalized);
+
+        return $normalized;
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Storefront;
 
 use App\Models\Order;
+use App\Services\AuditLogger;
 use App\Services\GuestOrderAccess;
 use App\Services\OrderService;
 use App\Services\StoreSettings;
@@ -57,6 +58,44 @@ class GuestOrderController
         $this->access->grantSession($request->session(), $order);
 
         return redirect()->route('orders.show', $order->public_reference);
+    }
+
+    /**
+     * Access recovery when the guest lost the tracking token.
+     *
+     * The token itself can never be re-sent: only its hash is stored and
+     * no notification provider is invented. A matching reference + phone
+     * is NOT proof of ownership and grants nothing by itself — it only
+     * flags the order for admin review (audit-logged, no phone/token in
+     * the log). The admin verifies identity out-of-band and reissues a
+     * fresh token from the panel, communicated through a verified
+     * channel. The response is identical whether or not the order
+     * exists, and attempts are rate limited.
+     */
+    public function requestRecovery(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'reference' => ['required', 'string', 'max:32'],
+            'phone' => ['required', 'string', 'max:20'],
+        ]);
+
+        $limiterKey = 'guest-recovery:'.$request->ip().':'.hash('sha256', $data['reference']);
+        if (RateLimiter::tooManyAttempts($limiterKey, 3)) {
+            return back()->with('success', 'استُلم طلبك. إن كانت البيانات مطابقة لطلب قائم فستتواصل معك إدارة المتجر بعد التحقق.');
+        }
+        RateLimiter::hit($limiterKey, 3600);
+
+        $order = Order::query()->where('public_reference', $data['reference'])->first();
+        if ($order !== null
+            && GuestOrderAccess::normalizePhone($data['phone']) === GuestOrderAccess::normalizePhone($order->guest_phone)) {
+            $order->forceFill([
+                'needs_review' => true,
+                'review_reason' => 'طلب استعادة وصول ضيف فقد رمز التتبع: تحقق من الهوية خارج النظام ثم أعد إصدار الرمز من اللوحة.',
+            ])->save();
+            app(AuditLogger::class)->log('order.guest_access_recovery_requested', $order, null, ['flagged_for_review' => true]);
+        }
+
+        return back()->with('success', 'استُلم طلبك. إن كانت البيانات مطابقة لطلب قائم فستتواصل معك إدارة المتجر بعد التحقق.');
     }
 
     public function show(Request $request, string $reference): Response
@@ -138,6 +177,7 @@ class GuestOrderController
             'fulfillmentStatus' => $order->fulfillment_status,
             'fulfillmentLabel' => Order::FULFILLMENT_LABELS[$order->fulfillment_status] ?? $order->fulfillment_status,
             'returnStatus' => $order->return_status,
+            'returnLabel' => Order::RETURN_LABELS[$order->return_status] ?? $order->return_status,
             'fulfillmentMethod' => $order->fulfillment_method,
             'shippingZone' => $order->shipping_zone,
             'guestName' => $order->guest_name,

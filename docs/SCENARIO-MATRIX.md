@@ -48,3 +48,8 @@
 | TC-043 | Expired attempt callback | No state change, nothing booked | Pest |
 | TC-044 | Late payment | Booked for review (paid_late_review), refundable; partial late accepted with re-reserve leaves remainder due | Pest |
 | TC-045 | Migration 000017 | JSON zones → delivery_zones preserved; provider/manual paid orders backfilled into ledger | Pest (DeliveryLedgerMigrationTest, throwaway DB) |
+| TC-046 | Partial return receipts | Per-item sound/damaged accumulate; sound restocks, damaged documented; over-return rejected; idempotent replay; refund linked to ledger, excess refund rolls back receipt | Pest (OrdersAfterSalesAndDashboardTest) |
+| TC-047 | Rejected transitions | Terminal (completed/cancelled/expired/returned/closed) and illogical transitions rejected server-side | Pest |
+| TC-048 | Guest access recovery | Phone match grants nothing, flags admin review + audit, generic response, rate limited | Pest |
+| TC-049 | Dashboard indicators | Merchant-only counts/sums, money from ledger, presentation excluded | Pest |
+| TC-050 | Reports + CSV export | Date/status filters, merchant-only, staff blocked from money reports, export audit-logged | Pest |

@@ -38,6 +38,7 @@ Route::post('/checkout', [CheckoutController::class, 'store'])->middleware('thro
 // Guest order tracking: token via POST only, never in a URL.
 Route::get('/orders/track', [GuestOrderController::class, 'trackForm'])->name('orders.track');
 Route::post('/orders/track', [GuestOrderController::class, 'verify'])->middleware('throttle:10,1')->name('orders.verify');
+Route::post('/orders/recover', [GuestOrderController::class, 'requestRecovery'])->middleware('throttle:5,60')->name('orders.recover');
 Route::get('/orders/{reference}', [GuestOrderController::class, 'show'])->name('orders.show');
 Route::post('/orders/{reference}/cancel', [GuestOrderController::class, 'cancel'])->middleware('throttle:10,1')->name('orders.cancel');
 Route::post('/orders/{reference}/return', [GuestOrderController::class, 'requestReturn'])->middleware('throttle:10,1')->name('orders.return');

@@ -335,3 +335,35 @@ scheduled in the foundation-gaps phase). Full record:
   included), Pint clean on changed files. Coordinator must apply
   migration `..._000017` to display/production-like databases before
   serving this code; production sales/payment remain not Activated.
+
+## Orders/after-sales + admin dashboard/reports (2026-12-12, Implemented/Tested; Activated = nothing)
+- Stage 7: full order lifecycle documented as a transition table in
+  docs/BUSINESS-RULES.md (order/payment/fulfilment/return machines,
+  terminal states, conditions); illogical/terminal transitions rejected
+  server-side with tests. Partial returns: `order_returns` +
+  `order_return_items` (migration `..._000018`), per-item sound/damaged
+  receipts accumulating under `partially_received`, cumulative cap at
+  sold quantity, sound restocks via InventoryService, damaged documented
+  never restocked, idempotent per order (key + fingerprint), optional
+  refund booked in the collection ledger in the same transaction and
+  linked to the receipt (excess refund rolls the receipt back). Admin
+  order page: per-item partial-receipt form + returns relation manager +
+  close-return action. Guest access recovery (`POST /orders/recover`):
+  phone matching grants nothing, flags admin review + audit, generic
+  response, rate limited; admin reissues after out-of-band verification.
+  Notification boundary documented (mail only, no token, no invented
+  provider).
+- Stage 8: dashboard indicators from merchant data only
+  (`DashboardStats`: orders today/new, preparation, delivery follow-up,
+  sales/collected/refunded today + remaining from the ledger,
+  refund-pending, open returns, low stock by per-product threshold on
+  available quantity, active reservations, open inquiries, needs-review)
+  with links to filtered records. Reports page («التقارير»): orders /
+  daily sales / collection ledger / low stock with date + status
+  filters, preview and audited CSV export; money reports owner/admin
+  only, staff limited to orders/low-stock, presentation data excluded
+  everywhere. Screenshot `v1-admin.png` inspected visually (isolated
+  e2e database, owner login).
+- Coordinator must apply migration `..._000018` to display/production-like
+  databases before serving this code; production sales/payment remain
+  not Activated.

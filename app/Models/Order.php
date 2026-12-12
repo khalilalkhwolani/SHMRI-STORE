@@ -64,7 +64,10 @@ class Order extends Model
     public const RETURN_TRANSITIONS = [
         'none' => ['requested'],
         'requested' => ['approved', 'rejected'],
-        'approved' => ['received', 'rejected'],
+        'approved' => ['partially_received', 'received', 'rejected'],
+        // Partial receipts accumulate per item; further receipts stay
+        // possible until every sold unit is back ('received').
+        'partially_received' => ['partially_received', 'received', 'rejected'],
         'rejected' => ['requested'],
         'received' => ['closed'],
         'closed' => [],
@@ -242,6 +245,21 @@ class Order extends Model
     {
         return $this->hasMany(OrderStatusHistory::class)->latest('id');
     }
+
+    public function returns(): HasMany
+    {
+        return $this->hasMany(OrderReturn::class)->latest('id');
+    }
+
+    public const RETURN_LABELS = [
+        'none' => 'لا يوجد استرجاع',
+        'requested' => 'استرجاع مطلوب — بانتظار القرار',
+        'approved' => 'استرجاع معتمد — بانتظار الاستلام',
+        'partially_received' => 'استُلم جزء من المرتجع',
+        'received' => 'استُلم المرتجع كاملًا',
+        'rejected' => 'استرجاع مرفوض',
+        'closed' => 'استرجاع مغلق',
+    ];
 
     public function stockMovements(): HasMany
     {

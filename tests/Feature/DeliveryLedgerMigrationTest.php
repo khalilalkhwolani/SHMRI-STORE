@@ -29,7 +29,7 @@ it('migration 000017 moves JSON zones to records and backfills the payment ledge
     try {
         $before = collect(glob(database_path('migrations/*.php')))
             ->map(fn (string $path): string => 'database/migrations/'.basename($path))
-            ->reject(fn (string $path): bool => str_contains($path, '000017'))
+            ->reject(fn (string $path): bool => str_contains($path, '000017') || str_contains($path, '000018'))
             ->values()->all();
         expect(Artisan::call('migrate', [
             '--database' => 'upgrade_test', '--path' => $before, '--force' => true,

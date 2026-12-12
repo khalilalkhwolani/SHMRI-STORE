@@ -7,6 +7,7 @@ use App\Filament\Resources\Orders\Pages\ViewOrder;
 use App\Filament\Resources\Orders\RelationManagers\ItemsRelationManager;
 use App\Filament\Resources\Orders\RelationManagers\PaymentAttemptsRelationManager;
 use App\Filament\Resources\Orders\RelationManagers\PaymentRecordsRelationManager;
+use App\Filament\Resources\Orders\RelationManagers\ReturnsRelationManager;
 use App\Filament\Resources\Orders\RelationManagers\StatusHistoryRelationManager;
 use App\Models\Order;
 use App\Support\Money;
@@ -47,7 +48,8 @@ class OrderResource extends Resource
                     ->formatStateUsing(fn (string $state, Order $record) => $record->paymentLabel())->badge(),
                 TextEntry::make('fulfillment_status')->label('حالة التنفيذ')
                     ->formatStateUsing(fn (string $state) => Order::FULFILLMENT_LABELS[$state] ?? $state)->badge(),
-                TextEntry::make('return_status')->label('حالة الاسترجاع')->badge(),
+                TextEntry::make('return_status')->label('حالة الاسترجاع')->badge()
+                    ->formatStateUsing(fn (string $state) => Order::RETURN_LABELS[$state] ?? $state),
                 TextEntry::make('reservation_status')->label('حالة حجز المخزون')->badge(),
                 TextEntry::make('payment_method')->label('طريقة الدفع')->placeholder('—')
                     ->formatStateUsing(fn (?string $state, Order $record) => $record->paymentMethodLabel()),
@@ -115,6 +117,7 @@ class OrderResource extends Resource
             SelectFilter::make('status')->label('حالة الطلب')->options(Order::STATUS_LABELS),
             SelectFilter::make('payment_status')->label('حالة الدفع')->options(Order::PAYMENT_LABELS),
             SelectFilter::make('fulfillment_status')->label('حالة التنفيذ')->options(Order::FULFILLMENT_LABELS),
+            SelectFilter::make('return_status')->label('حالة الاسترجاع')->options(Order::RETURN_LABELS),
             SelectFilter::make('is_presentation')->label('النطاق')->options([0 => 'طلبات المؤسسة', 1 => 'طلبات العرض']),
         ])->defaultSort('created_at', 'desc');
     }
@@ -124,6 +127,7 @@ class OrderResource extends Resource
         return [
             ItemsRelationManager::class,
             PaymentRecordsRelationManager::class,
+            ReturnsRelationManager::class,
             PaymentAttemptsRelationManager::class,
             StatusHistoryRelationManager::class,
         ];

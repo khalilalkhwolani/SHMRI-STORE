@@ -161,3 +161,94 @@
   addition to the existing sales/fake-provider production blocks. The
   Fake Provider remains development/testing only and is never presented
   as a real electronic payment method.
+
+## Order lifecycle, partial returns, guest recovery (Stage 7, 2026-12-12, Implemented/Tested; not Activated)
+
+Four separate state machines; every transition is server-side only
+(`OrderService`, order row locked first, then product rows in ascending
+id order), recorded in `order_status_history` and audit-logged. Any
+transition not listed is rejected with a validation error; terminal
+states accept no further transitions in their machine.
+
+| Machine | From | Allowed to | Condition |
+|---|---|---|---|
+| Order `status` | `pending` | `confirmed` | Admin confirm; reservation no longer auto-expires |
+| | `pending` | `cancelled` | Only while `unfulfilled`/`preparing`; reservation released once; collected money → `refund_pending` |
+| | `pending` | `expired` | Reservation expiry (unconfirmed + unpaid only); late payment → review, never silent revival |
+| | `confirmed` | `completed` | Delivery confirmed, or pickup completed |
+| | `confirmed` | `cancelled` | Same pre-dispatch condition as above |
+| | `completed`/`cancelled`/`expired` | — | Terminal |
+| Payment `payment_status` | `unpaid`/`pending`/`failed` | `partially_paid`/`paid` | Collection booked in the ledger (partial leaves remainder due) |
+| | `partially_paid` | `paid` | Ledger net reaches total |
+| | `paid`/`partially_paid` | `refund_pending` | Cancel / warehouse return / full return receipt with money held |
+| | `refund_pending`/`paid`/`partially_paid` | `partially_refunded`/`refunded` | Refund booked in the ledger; never above net held |
+| | any live | `paid_late_review` | Money arrived after expiry/cancellation; admin refunds or accepts + re-reserves |
+| Fulfilment | `unfulfilled` | `preparing` | Order `pending`/`confirmed` (staff may prepare) |
+| | `preparing` | `shipped`/`picked_up` | Dispatch: confirmed order; prepaid methods fully paid (COD exempt); stock issued exactly once |
+| | `shipped` | `delivered` | Completes a confirmed order |
+| | `shipped` | `delivery_failed`/`refused` | Reason recorded; goods still out |
+| | `delivery_failed` | `shipped` | Retry, no second stock issue |
+| | `delivery_failed`/`refused` | `returned_to_warehouse` | Sound restocks once, damaged documented; order cancelled; held money → `refund_pending` |
+| | `delivered`/`picked_up` | `returned` | Full return receipt (all units back) |
+| | `returned`/`returned_to_warehouse` | — | Terminal |
+| Return `return_status` | `none`/`rejected` | `requested` | Only after `delivered`/`picked_up` (before that: cancellation) |
+| | `requested` | `approved`/`rejected` | Admin decision; rejection reason documented, never overrides statutory consumer rights |
+| | `approved` | `partially_received`/`received`/`rejected` | Per-item receipt (below) |
+| | `partially_received` | `partially_received`/`received`/`rejected` | Further receipts accumulate |
+| | `received` | `closed` | No money held (refund settled, or nothing was collected) |
+| | `closed` | — | Terminal |
+
+- Partial returns: each receipt (`order_returns` + `order_return_items`)
+  records per-order-item sound/damaged quantities. Sound units restock
+  through `InventoryService`; damaged units are documented
+  (`return_damaged`) and never return to sellable stock automatically.
+  Cumulative returned quantity per item can never exceed the sold
+  quantity. Receipts are idempotent per order (key + content
+  fingerprint; replay moves no stock/money, key reuse with different
+  content is rejected). An optional refund booked with the receipt goes
+  through the collection ledger in the same transaction (rejection rolls
+  the receipt back) and links to its ledger row; it never exceeds the
+  net amount held. The refund amount is admin-determined — no automatic
+  proration of shipping/tax is invented (merchant policy decision
+  pending); a unit-price-based suggestion capped at net held is offered
+  as prefill only.
+- Guest tracking protection (reviewed, gaps closed): ≥256-bit token,
+  SHA-256 hash only, expiry, revocation/reissue immediately kills
+  session grants, POST-only submission (never in a URL), rate limiting,
+  generic errors, token never in logs/notifications/audit. Access
+  recovery (`POST /orders/recover`): reference + phone matching is NOT
+  proof of ownership and grants nothing; it only flags the order for
+  admin review (audit-logged without phone/token) with an identical
+  generic response for unknown/mismatched data. The admin verifies
+  identity out-of-band and reissues a fresh token from the panel. The
+  original token can never be re-sent (only its hash exists).
+- Notifications boundary: order notifications are mail-channel only
+  (admin new-order, guest confirmation), sent through the configured
+  mailer (development `log`/`array` until a merchant-approved provider
+  exists). They carry the public reference and total only — never the
+  guest token. No SMS/WhatsApp/push provider is integrated or invented;
+  status-change notifications beyond order creation do not exist yet
+  and require a merchant-approved channel decision.
+
+## Admin dashboard and reports (Stage 8, 2026-12-12, Implemented/Tested; not Activated)
+
+- Dashboard indicators (`DashboardStats`, Filament widget) are computed
+  from merchant data only — presentation records are excluded from every
+  count and sum: orders today/new, needs preparation, in delivery /
+  delivery follow-up, sales today (non-cancelled), collected/refunded
+  today and remaining balance from the collection ledger, refund-pending,
+  open returns, low stock (available = on-hand − reserved at or below
+  the per-product `low_stock_threshold`, merchant-editable, no assumed
+  commercial value), active reservations + reserved units, open
+  inquiries, needs-review, product counts. Stats link to the filtered
+  records.
+- Reports (`ReportService` + Filament «التقارير»): orders, daily sales
+  summary (cancelled/expired excluded), collection/refund ledger, low
+  stock — date-range and status/type filters, on-screen preview (first
+  100 rows) and CSV export (UTF-8 BOM). Presentation data is excluded
+  from every report. Permissions follow the existing matrix: orders and
+  low-stock reports for owner/admin/staff; money reports (sales,
+  collections) owner/admin only, re-checked server-side on export.
+  Every export is audit-logged (`report.exported`: type, filters, row
+  count, actor — never the exported data). This is operational
+  reporting, not accounting/ERP.

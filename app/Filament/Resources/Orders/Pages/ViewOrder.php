@@ -11,11 +11,13 @@ use App\Services\OrderService;
 use App\Services\Payments\PaymentLedgerService;
 use App\Support\Money;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -173,24 +175,53 @@ class ViewOrder extends ViewRecord
                     fn () => app(OrderService::class)->decideReturn($record, false, auth()->user(), $data['reason'])
                 )),
 
-            Action::make('receiveReturn')->label('استلام المرتجع')->color('success')
-                ->visible(fn (Order $record) => $record->return_status === 'approved')
+            Action::make('receiveReturn')->label('استلام مرتجع (كلي/جزئي)')->color('success')
+                ->visible(fn (Order $record) => in_array($record->return_status, ['approved', 'partially_received'], true))
                 ->authorize($manage)
-                ->modalDescription('السليم فقط يعود للمخزون القابل للبيع؛ التالف يُوثَّق ولا يعود تلقائيًا. اترك التالف صفرًا إن كان الكل سليمًا.')
-                ->schema(fn (Order $record): array => $record->items->map(
-                    fn ($item) => TextInput::make('damaged_'.$item->product_id)
-                        ->label('تالف: '.$item->name.' (من '.$item->quantity.')')
-                        ->numeric()->integer()->minValue(0)->maxValue((int) $item->quantity)->default(0)
-                )->all())
-                ->action(fn (Order $record, array $data) => $this->run(fn () => app(OrderService::class)->receiveReturn(
-                    $record,
-                    auth()->user(),
-                    collect($data)
-                        ->filter(fn ($value, $key) => str_starts_with((string) $key, 'damaged_'))
-                        ->mapWithKeys(fn ($value, $key) => [(int) str_replace('damaged_', '', (string) $key) => (int) $value])
-                        ->filter(fn (int $value) => $value > 0)
-                        ->all(),
-                ))),
+                ->modalDescription('حدّد لكل بند الكمية السليمة والتالفة المستلمة الآن. السليم فقط يعود للمخزون القابل للبيع؛ التالف يُوثَّق ولا يعود. لا يمكن تجاوز المباع مطروحًا منه المسترجع سابقًا، ويمكن الاستلام على دفعات. مبلغ الاسترداد اختياري ويُسجَّل في سجل التحصيل مرتبطًا بهذا الاستلام ولا يتجاوز صافي المحصّل.')
+                ->schema(function (Order $record): array {
+                    $fields = [];
+                    foreach ($record->items as $item) {
+                        $returnable = $item->returnableQuantity();
+                        $fields[] = TextInput::make('sound_'.$item->id)
+                            ->label('سليم: '.$item->name.' (المتبقي القابل للاسترجاع '.$returnable.' من '.$item->quantity.')')
+                            ->numeric()->integer()->minValue(0)->maxValue($returnable)->default($returnable);
+                        $fields[] = TextInput::make('damaged_'.$item->id)
+                            ->label('تالف: '.$item->name)
+                            ->numeric()->integer()->minValue(0)->maxValue($returnable)->default(0);
+                    }
+                    $fields[] = TextInput::make('refund_amount')
+                        ->label('مبلغ الاسترداد مع هذا الاستلام (ر.س) — اختياري')
+                        ->numeric()->minValue(0.01)
+                        ->helperText('صافي المحصّل الحالي: '.Money::toDecimal($record->netCollectedMinor()).' ر.س. اتركه فارغًا إن لم يُنفَّذ الاسترداد بعد.');
+                    $fields[] = TextInput::make('refund_reference')->label('مرجع الاسترداد')->maxLength(120);
+                    $fields[] = Hidden::make('idempotency_key')
+                        ->default(fn (): string => (string) Str::uuid());
+
+                    return $fields;
+                })
+                ->action(function (Order $record, array $data): void {
+                    $lines = [];
+                    foreach ($record->items as $item) {
+                        $lines[$item->id] = [
+                            'sound' => (int) ($data['sound_'.$item->id] ?? 0),
+                            'damaged' => (int) ($data['damaged_'.$item->id] ?? 0),
+                        ];
+                    }
+                    $this->run(fn () => app(OrderService::class)->receivePartialReturn(
+                        $record,
+                        $lines,
+                        (string) ($data['idempotency_key'] ?? Str::uuid()),
+                        auth()->user(),
+                        refundAmount: ! empty($data['refund_amount']) ? (string) $data['refund_amount'] : null,
+                        refundReference: $data['refund_reference'] ?? null,
+                    ));
+                }),
+
+            Action::make('closeReturn')->label('إغلاق الاسترجاع')
+                ->visible(fn (Order $record) => $record->return_status === 'received' && $record->netCollectedMinor() <= 0)
+                ->authorize($manage)->requiresConfirmation()
+                ->action(fn (Order $record) => $this->run(fn () => app(OrderService::class)->closeReturn($record, auth()->user()))),
 
             Action::make('reissueGuestToken')->label('إعادة إصدار رمز تتبع الضيف')
                 ->authorize($manage)->requiresConfirmation()
