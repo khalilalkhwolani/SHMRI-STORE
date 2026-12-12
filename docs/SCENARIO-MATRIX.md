@@ -36,7 +36,7 @@
 | TC-031 | e2e seed guard | Refuses production/non-test databases; idempotent fixture | Pest |
 | TC-032 | Free delivery boundary | 499.99/500.00 pay zone fee, 500.01 free in included zone; basis = subtotal before fee/tax; threshold configurable/disableable | Pest (DeliveryAndCollectionsTest) |
 | TC-033 | Zone not included / zone change | Non-included zone pays fee above threshold; changing zone re-quotes total server-side | Pest |
-| TC-034 | Zone without approved fee | Not offered, quote shipping unavailable (null, not zero), checkout rejected; no zones + no flat fee = delivery unavailable; pickup free | Pest |
+| TC-034 | Zone without approved fee | Announced as fee-pending (checkout + /delivery-areas), quote shipping unavailable (null, not zero, with reason), checkout rejected; no zones + no flat fee = delivery unavailable; pickup free | Pest |
 | TC-035 | Failed delivery retry | delivery_failed → shipped → delivered, stock issued exactly once | Pest |
 | TC-036 | Refused receipt → warehouse | Sound restocked once, damaged documented not restocked, second receipt rejected, unpaid COD owes nothing | Pest |
 | TC-037 | Paid order refused | refund_pending on warehouse return, refund through ledger → refunded | Pest |
@@ -59,6 +59,10 @@
 | TC-054 | Catalog bundle regenerated + restored | Export merchant-only (6 categories, 10 products, 10 images, clean descriptions); import into fresh DB twice: 10/6 then 0 new/10 skipped; owner name/price edit preserved | Live (isolated DB) + Pest (CatalogBundleTest) |
 | TC-055 | Admin login through e2e server | Filament/Livewire login submits and dashboard loads (router script required; plain `php -S -t public` 404s Livewire assets) | Playwright with `E2E_ADMIN_*` fixture |
 | TC-056 | Guest tracking with recovery form | Primary track form scoped in e2e (recovery form repeats the reference label); recovery heading present | Playwright |
+| TC-057 | Approved delivery areas seed (ADR-018) | `shmri:seed-delivery-zones` creates exactly الحمدانية/الرحيلي/أبحر/الريان active, fee/duration empty, free-delivery included; idempotent, merchant edits preserved; DatabaseSeeder seeds nothing | Pest (DeliveryAreasDecisionTest) |
+| TC-058 | Other area coming soon | «منطقة أخرى — قريباً ستكون متاحة» blocks delivery in UI and server-side (quote + checkout, incl. tampered unknown/inactive names and flat-fee config); pickup always works; approved area with approved fee completes, free above 500 | Pest + Playwright |
+| TC-059 | Delivery-areas page | /delivery-areas + checkout list derived from active zones (inactive hidden, fee-pending labelled), nav/footer/sitemap linked | Pest (Inertia props) + Playwright + screenshot |
+| TC-060 | Per-route throttle counters | Quote/cart hits never 429 checkout/verify (distinct throttle prefixes, limits unchanged) | Pest |
 
 ## Acceptance journeys (phase 9, 2026-12-12)
 

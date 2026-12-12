@@ -3,6 +3,7 @@
     <url><loc>{{ url('/') }}</loc></url>
     <url><loc>{{ url('/products') }}</loc></url>
     <url><loc>{{ url('/about') }}</loc></url>
+    <url><loc>{{ url('/delivery-areas') }}</loc></url>
     <url><loc>{{ url('/contact') }}</loc></url>
     @foreach ($categories as $category)
         <url>

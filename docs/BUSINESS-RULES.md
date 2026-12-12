@@ -115,14 +115,27 @@
   legacy `shipping_zones` JSON setting was migrated row-for-row (name +
   fee preserved; zones start not included in free delivery until the
   merchant selects them). No zone/fee/duration value is invented.
-- A zone without a merchant-approved fee (`fee = NULL`), an inactive
-  zone, or an unknown zone is never offered and is rejected server-side
-  at checkout. Missing approved fee is never priced as zero/free. With
-  no zones configured, only an approved flat `delivery_fee` setting may
-  price delivery; if neither exists, delivery is unavailable. Pickup is
-  an independent option and always carries no delivery fee. Changing
-  the zone re-quotes totals server-side (`GET /checkout/quote`); the
-  client never computes money.
+- Owner decision 2026-12-12 (ADR-018): the announced delivery areas
+  are exactly الحمدانية، الرحيلي، أبحر، الريان, created explicitly and
+  idempotently by `php artisan shmri:seed-delivery-zones` (create-only,
+  never automatic, never overwriting panel edits; fee/duration start
+  empty; free-delivery inclusion starts on, panel-removable). Every
+  other area is shown as «قريباً ستكون متاحة» (checkout «منطقة أخرى»
+  option + `/delivery-areas` page, both derived from active zones) and
+  delivery to it is rejected server-side in quote and checkout,
+  including tampered unknown/inactive names. Pickup is always the
+  alternative.
+- A zone without a merchant-approved fee (`fee = NULL`) is announced
+  as fee-pending («رسم التوصيل لم يُعتمد بعد») but a delivery order to
+  it cannot complete until the merchant approves a fee; an inactive or
+  unknown zone is rejected server-side at checkout. Missing approved
+  fee is never priced as zero/free. With no zones configured, only an
+  approved flat `delivery_fee` setting may price delivery (and only
+  when no zone name is submitted); if neither exists, delivery is
+  unavailable. Pickup is an independent option and always carries no
+  delivery fee. Changing the zone re-quotes totals server-side
+  (`GET /checkout/quote`, including the exact `shipping_message`
+  reason); the client never computes money.
 - Free delivery (owner directive, configurable in store settings:
   enable/disable + threshold, default enabled above 500.00 SAR):
   **calculation basis = products subtotal before the delivery fee and

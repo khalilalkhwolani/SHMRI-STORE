@@ -202,6 +202,7 @@ watch(() => page.url, () => {
                             </Link>
                         </div>
                     </div>
+                    <Link href="/delivery-areas" :class="{ active: currentUrl === '/delivery-areas' }">مناطق التوصيل</Link>
                     <Link href="/about" :class="{ active: currentUrl === '/about' }">من نحن</Link>
                     <Link href="/contact" :class="{ active: currentUrl === '/contact' }">تواصل معنا</Link>
                 </nav>
@@ -222,6 +223,7 @@ watch(() => page.url, () => {
                 <Link href="/orders/track" :class="{ active: currentUrl === '/orders/track' }" @click="mobileOpen = false">
                     تتبع الطلب
                 </Link>
+                <Link href="/delivery-areas" :class="{ active: currentUrl === '/delivery-areas' }" @click="mobileOpen = false">مناطق التوصيل</Link>
                 <Link href="/about" :class="{ active: currentUrl === '/about' }" @click="mobileOpen = false">من نحن</Link>
                 <Link href="/contact" :class="{ active: currentUrl === '/contact' }" @click="mobileOpen = false">تواصل معنا</Link>
             </nav>
@@ -270,6 +272,7 @@ watch(() => page.url, () => {
                     <Link href="/products">جميع المنتجات</Link>
                     <Link href="/cart">سلة التسوق</Link>
                     <Link href="/orders/track">تتبع الطلب</Link>
+                    <Link href="/delivery-areas">مناطق التوصيل</Link>
                     <Link href="/about">من نحن</Link>
                     <Link href="/contact">تواصل معنا</Link>
                     <Link v-for="policy in policyPages" :key="`p-${policy.id}`" :href="`/policies/${policy.slug}`">

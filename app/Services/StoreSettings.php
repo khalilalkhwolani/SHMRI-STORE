@@ -192,6 +192,32 @@ class StoreSettings
         }
     }
 
+    /**
+     * Announced delivery zones from `delivery_zones`: every active zone,
+     * including ones whose fee is not approved yet (`fee = null`,
+     * `checkout_available = false`). These are what checkout and the
+     * delivery-areas page list (ADR-018); completing a delivery order
+     * still requires an approved fee, enforced in CheckoutService.
+     *
+     * @return list<array{id: int, name: string, fee: ?string, delivery_time_text: ?string, free_delivery_included: bool, checkout_available: bool}>
+     */
+    public function announcedDeliveryZones(): array
+    {
+        try {
+            return DeliveryZone::query()->announced()->get()
+                ->map(fn (DeliveryZone $zone): array => [
+                    'id' => $zone->id,
+                    'name' => $zone->name,
+                    'fee' => $zone->fee === null ? null : (string) $zone->fee,
+                    'delivery_time_text' => $zone->delivery_time_text,
+                    'free_delivery_included' => (bool) $zone->free_delivery_included,
+                    'checkout_available' => $zone->isCheckoutable(),
+                ])->all();
+        } catch (QueryException) {
+            return []; // table not migrated yet (fresh install)
+        }
+    }
+
     /** Whether any active zone exists at all (even without a fee). */
     public function hasActiveDeliveryZones(): bool
     {

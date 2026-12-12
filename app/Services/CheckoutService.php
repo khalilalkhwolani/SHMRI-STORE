@@ -38,20 +38,26 @@ class CheckoutService
      * page must ask for a zone instead of showing a silent zero.
      * Changing the zone re-quotes server-side; the client never computes.
      *
-     * @return array{subtotal: string, shipping_fee: ?string, shipping_available: bool, free_delivery: bool, delivery_time_text: ?string, tax_amount: string, tax_rate_percent: ?string, prices_include_tax: bool, tax_enabled: bool, total: string}
+     * @return array{subtotal: string, shipping_fee: ?string, shipping_available: bool, shipping_message: ?string, free_delivery: bool, delivery_time_text: ?string, tax_amount: string, tax_rate_percent: ?string, prices_include_tax: bool, tax_enabled: bool, total: string}
      */
     public function quote(Session $session, string $fulfillmentMethod, ?string $shippingZone): array
     {
         $detailed = $this->cart->detailed($session);
         $subtotalMinor = Money::toMinor($detailed['subtotal']);
+        $shippingMessage = null;
         try {
             $shipping = $this->resolveShipping($fulfillmentMethod, $shippingZone, $subtotalMinor);
             $shippingMinor = $shipping['fee_minor'];
             $available = true;
-        } catch (ValidationException) {
+        } catch (ValidationException $exception) {
             $shipping = ['fee_minor' => 0, 'free_delivery' => false, 'delivery_time_text' => null];
             $shippingMinor = 0;
             $available = false;
+            // The exact server reason (other area / fee pending / …) so
+            // the page explains instead of showing a silent zero.
+            $shippingMessage = $exception->validator->errors()->first('shipping_zone')
+                ?: $exception->validator->errors()->first('fulfillment_method')
+                ?: null;
         }
         [$taxMinor, $rate, $includeTax, $taxEnabled] = $this->taxMinor($subtotalMinor);
         $totalMinor = $subtotalMinor + $shippingMinor + ($includeTax ? 0 : $taxMinor);
@@ -60,6 +66,7 @@ class CheckoutService
             'subtotal' => Money::toDecimal($subtotalMinor),
             'shipping_fee' => $available ? Money::toDecimal($shippingMinor) : null,
             'shipping_available' => $available,
+            'shipping_message' => $shippingMessage,
             'free_delivery' => $available && $shipping['free_delivery'],
             'delivery_time_text' => $shipping['delivery_time_text'],
             'tax_amount' => Money::toDecimal($taxMinor),
@@ -359,14 +366,21 @@ class CheckoutService
     }
 
     /**
-     * Resolve the delivery fee server-side. Rules (docs/BUSINESS-RULES.md):
-     * - Pickup is always free of delivery fees.
-     * - Delivery needs a selectable zone (active + merchant-approved fee)
-     *   whenever zones are configured; a zone without an approved fee, an
-     *   inactive zone, or an unknown zone is rejected — never priced 0.
+     * Resolve the delivery fee server-side. Rules (docs/BUSINESS-RULES.md,
+     * ADR-018):
+     * - Pickup is always free of delivery fees and always the alternative.
+     * - Announced delivery areas are the active `delivery_zones` rows
+     *   (owner-approved: الحمدانية، الرحيلي، أبحر، الريان). Delivery to
+     *   any other area — the «منطقة أخرى» sentinel, an unknown name, or
+     *   an inactive zone, even if the request is tampered with — is
+     *   rejected with «قريباً ستكون متاحة» and a pickup/contact pointer.
+     * - An announced zone whose fee is not approved yet (`fee = NULL`)
+     *   is listed but cannot complete a delivery order until the
+     *   merchant approves a fee; missing fee is never priced 0/free.
      * - With no zones configured, only an approved flat `delivery_fee`
-     *   setting may price delivery; if neither exists, delivery is
-     *   unavailable rather than silently free.
+     *   setting may price delivery (and only when no zone name is
+     *   submitted); if neither exists, delivery is unavailable rather
+     *   than silently free.
      * - Free delivery: enabled in settings AND products subtotal strictly
      *   above the threshold (500.00 exactly does not qualify) AND the zone
      *   is marked included. Basis = products subtotal before delivery fee
@@ -389,12 +403,28 @@ class CheckoutService
         $aboveThreshold = $freeEnabled && $threshold !== null && $threshold !== ''
             && $subtotalMinor > Money::toMinor((string) $threshold);
 
+        $zoneName = $zoneName === null ? null : trim($zoneName);
+
+        // «منطقة أخرى — قريباً ستكون متاحة»: never a delivery destination.
+        if ($zoneName === DeliveryZone::OTHER_AREA_VALUE) {
+            throw ValidationException::withMessages([
+                'shipping_zone' => 'التوصيل إلى منطقتك قريباً ستكون متاحة؛ حاليًا يمكنك الاستلام من المتجر أو التواصل مع المؤسسة.',
+            ]);
+        }
+
         if ($this->settings->hasActiveDeliveryZones()) {
-            $zone = $zoneName === null || trim($zoneName) === '' ? null
+            $zone = $zoneName === null || $zoneName === '' ? null
                 : DeliveryZone::query()->where('name', $zoneName)->first();
-            if ($zone === null || ! $zone->is_active || $zone->fee === null) {
+            if ($zone === null || ! $zone->is_active) {
                 throw ValidationException::withMessages([
-                    'shipping_zone' => 'اختر منطقة توصيل ذات رسم معتمد؛ المنطقة دون رسم معتمد غير متاحة للتوصيل.',
+                    'shipping_zone' => $zoneName === null || $zoneName === ''
+                        ? 'اختر منطقة التوصيل من المناطق المتاحة، أو اختر الاستلام من المتجر.'
+                        : 'التوصيل إلى هذه المنطقة قريباً ستكون متاحة؛ حاليًا يمكنك الاستلام من المتجر أو التواصل مع المؤسسة.',
+                ]);
+            }
+            if ($zone->fee === null) {
+                throw ValidationException::withMessages([
+                    'shipping_zone' => 'منطقة '.$zone->name.' من مناطق التوصيل المعلنة، لكن رسم التوصيل إليها لم يُعتمد بعد؛ لا يمكن إتمام التوصيل إليها حاليًا — اختر الاستلام من المتجر أو تواصل مع المؤسسة.',
                 ]);
             }
             $free = $aboveThreshold && (bool) $zone->free_delivery_included;
@@ -406,6 +436,14 @@ class CheckoutService
                 'zone_name' => $zone->name,
                 'delivery_time_text' => $zone->delivery_time_text ?? $this->settings->get('delivery_time_text'),
             ];
+        }
+
+        // No announced zones: a submitted zone name is by definition not
+        // an approved delivery area, flat fee or not.
+        if ($zoneName !== null && $zoneName !== '') {
+            throw ValidationException::withMessages([
+                'shipping_zone' => 'التوصيل إلى هذه المنطقة قريباً ستكون متاحة؛ حاليًا يمكنك الاستلام من المتجر أو التواصل مع المؤسسة.',
+            ]);
         }
 
         $flatFee = $this->settings->get('delivery_fee');

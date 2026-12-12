@@ -43,7 +43,10 @@ class CheckoutController
                 'pickupEnabled' => $pickup,
                 'deliveryEnabled' => $delivery,
                 'deliveryFee' => $this->settings->get('delivery_fee'),
-                'zones' => $this->settings->shippingZones(),
+                // Announced areas (active zones, fee may be pending) —
+                // the page lists them all plus «منطقة أخرى»; completing
+                // delivery still needs an approved fee server-side.
+                'zones' => $this->settings->announcedDeliveryZones(),
                 'deliveryTimeText' => $this->settings->get('delivery_time_text'),
                 'freeDeliveryEnabled' => (bool) $this->settings->get('free_delivery_enabled', false),
                 'freeDeliveryThreshold' => $this->settings->get('free_delivery_threshold'),

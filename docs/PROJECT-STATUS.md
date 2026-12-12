@@ -336,6 +336,39 @@ scheduled in the foundation-gaps phase). Full record:
   migration `..._000017` to display/production-like databases before
   serving this code; production sales/payment remain not Activated.
 
+## Approved delivery areas (owner decision 2026-12-12, ADR-018; Implemented/Tested, Activated = nothing)
+- Exactly four announced delivery areas — الحمدانية، الرحيلي، أبحر،
+  الريان — created explicitly/idempotently by
+  `php artisan shmri:seed-delivery-zones` (create-only, never automatic
+  in production, never overwriting panel edits; fee/duration start
+  empty; free-delivery inclusion on by the decision, panel-removable).
+  Every other area is «قريباً ستكون متاحة»: checkout offers
+  «منطقة أخرى — قريباً ستكون متاحة» which blocks delivery completion
+  and points to pickup/contact, and the server rejects delivery to
+  other/unknown/inactive areas in both quote (`shipping_message`) and
+  checkout, including tampered requests and flat-fee configurations.
+  Pickup is always the alternative.
+- Empty-fee mechanism: an announced area without an approved fee is
+  listed (checkout select + new `/delivery-areas` page, both derived
+  from active `delivery_zones`, linked in nav/footer/sitemap) as
+  fee-pending, but delivery completion is blocked server-side with a
+  clear message until the merchant approves a fee in the panel —
+  missing fee is never zero/free. Free delivery above 500.00 (strict,
+  subtotal basis) applies to the four areas once fees are approved.
+- Also fixed: per-route throttle prefixes — Laravel's unnamed throttle
+  key is domain|ip only, so cart/quote hits shared one counter and
+  could 429 checkout/order-verify; limits unchanged, counters now
+  independent (regression-tested).
+- Verified locally: Pest full suite 145 passed / 1819 assertions
+  (8 new DeliveryAreasDecisionTest), `npm run typecheck`,
+  `npm run build` (612 modules), Playwright 10/10 with `E2E_SALES=1`
+  on isolated `shmri_e2e` (incl. other-area coming-soon journey),
+  Pint clean on changed files, checkout screenshot inspected
+  (`v1-checkout-zones.png`). Coordinator/owner must run
+  `shmri:seed-delivery-zones` on the real database and approve each
+  area's fee + duration in the panel before delivery can complete;
+  production sales remain not Activated.
+
 ## Orders/after-sales + admin dashboard/reports (2026-12-12, Implemented/Tested; Activated = nothing)
 - Stage 7: full order lifecycle documented as a transition table in
   docs/BUSINESS-RULES.md (order/payment/fulfilment/return machines,

@@ -22,8 +22,10 @@ use UnitEnum;
 
 /**
  * Delivery zones/fees/durations as structured records (no JSON).
- * A zone without an approved fee stays unselectable at checkout:
- * missing fee is never presented or charged as free delivery.
+ * Active zones are announced to customers (checkout + delivery-areas
+ * page, ADR-018); a zone without an approved fee is announced as
+ * fee-pending and cannot complete a delivery order — missing fee is
+ * never presented or charged as free delivery.
  */
 class DeliveryZoneResource extends Resource
 {
@@ -48,13 +50,13 @@ class DeliveryZoneResource extends Resource
                 ->unique(ignoreRecord: true)
                 ->helperText('اسم المنطقة كما يراه العميل عند إتمام الشراء.'),
             TextInput::make('fee')->label('رسم التوصيل المعتمد (ر.س)')->numeric()->minValue(0)
-                ->helperText('اتركه فارغًا حتى اعتماد رسم حقيقي من المؤسسة؛ المنطقة دون رسم معتمد لا تظهر للعميل ولا تُحسب مجانية.'),
+                ->helperText('اتركه فارغًا حتى اعتماد رسم حقيقي من المؤسسة؛ المنطقة النشطة دون رسم معتمد تظهر للعميل كمنطقة معلنة لكن لا يمكن إتمام التوصيل إليها، ولا تُحسب مجانية.'),
             TextInput::make('delivery_time_text')->label('مدة التوصيل المعلنة')->maxLength(190)
                 ->helperText('تُعرض للعميل قبل تأكيد الطلب متى أُدخلت (مثال الشكل: ٢–٤ أيام عمل). لا تُدخل مدة غير معتمدة.'),
             Toggle::make('free_delivery_included')->label('مشمولة في التوصيل المجاني')
                 ->helperText('عند تفعيل التوصيل المجاني في إعدادات المتجر وتجاوز مجموع المنتجات الحد، يصبح توصيل هذه المنطقة مجانيًا.'),
             Toggle::make('is_active')->label('نشطة')->default(true)
-                ->helperText('المنطقة غير النشطة لا تظهر للعميل ولا يمكن اختيارها.'),
+                ->helperText('المنطقة النشطة تظهر للعميل في مناطق التوصيل وعند إتمام الشراء؛ غير النشطة لا تظهر ولا يمكن اختيارها (تُعامل كمنطقة قريباً ستكون متاحة).'),
             TextInput::make('sort_order')->label('ترتيب العرض')->numeric()->minValue(0)->default(0),
         ])->columns(2);
     }
@@ -64,7 +66,7 @@ class DeliveryZoneResource extends Resource
         return $table->columns([
             TextColumn::make('name')->label('المنطقة')->searchable()->sortable(),
             TextColumn::make('fee')->label('رسم التوصيل')->money('SAR')
-                ->placeholder('لا رسم معتمد — غير متاحة للعميل'),
+                ->placeholder('لا رسم معتمد — معلنة، الإتمام محجوب'),
             TextColumn::make('delivery_time_text')->label('مدة التوصيل')->placeholder('—'),
             IconColumn::make('free_delivery_included')->label('توصيل مجاني')->boolean(),
             IconColumn::make('is_active')->label('نشطة')->boolean(),

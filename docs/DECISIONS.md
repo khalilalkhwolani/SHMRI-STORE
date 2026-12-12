@@ -162,6 +162,34 @@ mandatory regulatory requirements or mandatory security controls.
   activation. Opening balances enter through `InventoryService` with a
   `stock_movements` record; existing media files are never overwritten.
 
+## ADR-018: Approved delivery areas — four areas, others coming soon
+- Status: Accepted (owner decision 2026-12-12) + Implemented/Tested
+  2026-12-12. Activated = nothing (production sales remain blocked).
+- Decision: the delivery areas actually available are exactly four —
+  الحمدانية، الرحيلي، أبحر، الريان. Every other area is shown to the
+  customer as «قريباً ستكون متاحة» and a delivery order to it cannot be
+  completed server-side (quote and checkout both reject, including
+  tampered requests naming an unknown/inactive area or the
+  «منطقة أخرى» sentinel). Pickup from the store is always available
+  as the alternative.
+- Seeding: `php artisan shmri:seed-delivery-zones` is the explicit,
+  idempotent, create-only way to create the four areas as active,
+  panel-editable `delivery_zones` rows. It never runs automatically
+  (not in `DatabaseSeeder`, not in a migration) and re-running never
+  overwrites merchant edits. No fee/duration is invented: both start
+  empty (null).
+- Empty-fee mechanism: an announced area whose fee is not approved yet
+  is listed at checkout and on `/delivery-areas` as fee-pending
+  («رسم التوصيل لم يُعتمد بعد»), but completing a delivery order to it
+  is blocked server-side with a clear message until the merchant
+  approves a fee in the panel. Missing fee is never priced zero/free
+  (stage-5 rule preserved; only the announcement visibility changed).
+- Free delivery above 500.00 SAR (strict, products-subtotal basis)
+  applies to the four areas: they are seeded `free_delivery_included`
+  by this decision, removable per area in the panel.
+- Pending merchant values remain: each area's approved fee and
+  announced delivery duration (docs/OWNER-DECISIONS-PENDING.md §2).
+
 ## Configurable without commercial assumption (build now, values later)
 - Payment methods/providers, delivery areas/fees/free-delivery threshold,
   minimum order, reservation expiry, tax display — settings with safe
@@ -172,7 +200,8 @@ mandatory regulatory requirements or mandatory security controls.
 
 ## Decisions needed before production activation (not before building)
 - Payment method(s) the merchant approves, and provider contracts.
-- Delivery areas, fees and thresholds; shipping provider if any.
+- Delivery fees and announced durations for the four approved areas
+  (ADR-018); shipping provider if any.
 - Tax status, VAT display (inclusive/exclusive) and ZATCA requirements.
 - Official merchant data: registration, contact, approved policy texts.
 - Wholesale vs. single retail price, which products are public-priced vs.

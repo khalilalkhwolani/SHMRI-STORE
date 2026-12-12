@@ -173,3 +173,28 @@ test('guest can order with delivery and cash on delivery (dev sales only)', asyn
     await expect(page.getByText(/رمز تتبع طلبك/)).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('65.00 ر.س').first()).toBeVisible();
 });
+
+test('other delivery area shows coming soon and blocks delivery completion (dev sales only)', async ({ page }) => {
+    test.skip(!process.env.E2E_SALES, 'requires dev sales mode + isolated e2e data');
+    const slug = process.env.E2E_PRODUCT_SLUG || 'e2e-fixed-price';
+
+    await page.goto(`/products/${slug}`);
+    await page.getByRole('button', { name: 'أضف إلى السلة' }).click();
+    await expect(page.getByText('أُضيف المنتج إلى السلة.')).toBeVisible();
+    await page.goto('/checkout');
+    await expect(page.getByRole('heading', { name: 'إتمام الشراء كضيف' })).toBeVisible();
+
+    await page.getByLabel('توصيل', { exact: true }).check();
+    await page.getByLabel(/منطقة التوصيل/).selectOption('__other_area__');
+    await expect(page.getByText(/التوصيل إلى منطقتك قريباً ستكون متاحة/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'تأكيد الطلب' })).toBeDisabled();
+
+    // Pickup remains available as the alternative.
+    await page.getByLabel(/استلام من المتجر/).check();
+    await expect(page.getByText(/التوصيل إلى منطقتك قريباً ستكون متاحة/)).toBeHidden();
+
+    // Delivery-areas page lists announced areas + coming-soon wording.
+    await page.goto('/delivery-areas');
+    await expect(page.getByRole('heading', { name: 'مناطق التوصيل', exact: true })).toBeVisible();
+    await expect(page.getByText(/قريباً ستكون متاحة/).first()).toBeVisible();
+});

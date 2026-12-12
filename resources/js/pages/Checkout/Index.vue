@@ -12,6 +12,7 @@ const props = defineProps<{
     cart: CartData;
     quote: {
         subtotal: string; shipping_fee: string | null; shipping_available: boolean;
+        shipping_message: string | null;
         free_delivery: boolean; delivery_time_text: string | null;
         tax_amount: string; tax_rate_percent: string | null;
         prices_include_tax: boolean; tax_enabled: boolean; total: string;
@@ -20,8 +21,8 @@ const props = defineProps<{
         pickupEnabled: boolean; deliveryEnabled: boolean;
         deliveryFee: string | null;
         zones: Array<{
-            name: string; fee: string; delivery_time_text: string | null;
-            free_delivery_included: boolean;
+            name: string; fee: string | null; delivery_time_text: string | null;
+            free_delivery_included: boolean; checkout_available: boolean;
         }>;
         deliveryTimeText: string | null;
         freeDeliveryEnabled: boolean;
@@ -92,9 +93,18 @@ const needsZone = computed(() => form.fulfillment_method === 'delivery'
     && props.fulfillment.zones.length > 0 && !form.shipping_zone);
 const shippingUnavailable = computed(() => form.fulfillment_method === 'delivery'
     && !quote.value.shipping_available);
+// «منطقة أخرى — قريباً ستكون متاحة»: choosing it blocks delivery
+// completion here and server-side; pickup/contact is the alternative.
+const otherAreaSelected = computed(() => form.fulfillment_method === 'delivery'
+    && form.shipping_zone === '__other_area__');
+const selectedZone = computed(() => props.fulfillment.zones
+    .find((zone) => zone.name === form.shipping_zone) ?? null);
+const feePendingSelected = computed(() => form.fulfillment_method === 'delivery'
+    && selectedZone.value !== null && !selectedZone.value.checkout_available);
 
 function submit() {
-    if (quoteLoading.value || quoteError.value || needsZone.value || shippingUnavailable.value) return;
+    if (quoteLoading.value || quoteError.value || needsZone.value || shippingUnavailable.value
+        || otherAreaSelected.value || feePendingSelected.value) return;
     form.post('/checkout');
 }
 </script>
@@ -183,11 +193,30 @@ function submit() {
                             <select v-model="form.shipping_zone" required>
                                 <option value="" disabled>اختر المنطقة</option>
                                 <option v-for="zone in fulfillment.zones" :key="zone.name" :value="zone.name">
-                                    {{ zone.name }} — {{ formatMoney(zone.fee) }} ر.س<template v-if="zone.delivery_time_text"> · {{ zone.delivery_time_text }}</template>
+                                    {{ zone.name }}<template v-if="zone.checkout_available && zone.fee"> — {{ formatMoney(zone.fee) }} ر.س</template><template v-else> — رسم التوصيل لم يُعتمد بعد</template><template v-if="zone.delivery_time_text"> · {{ zone.delivery_time_text }}</template>
                                 </option>
+                                <option value="__other_area__">منطقة أخرى — قريباً ستكون متاحة</option>
                             </select>
                             <span v-if="form.errors.shipping_zone" class="commerce-error">{{ form.errors.shipping_zone }}</span>
                         </label>
+                        <p v-if="fulfillment.zones.length" class="commerce-muted">
+                            مناطق التوصيل الحالية: {{ fulfillment.zones.map((zone) => zone.name).join('، ') }} — بقية المناطق قريباً ستكون متاحة.
+                            <Link href="/delivery-areas">تفاصيل مناطق التوصيل</Link>
+                        </p>
+                        <div v-if="otherAreaSelected" class="commerce-alert" role="alert">
+                            <StoreIcon name="info" :size="18" />
+                            <div>
+                                <strong>التوصيل إلى منطقتك قريباً ستكون متاحة.</strong>
+                                <span> لا يمكن إتمام طلب توصيل إلى منطقة أخرى حاليًا؛ اختر «استلام من المتجر» لإتمام طلبك، أو <Link href="/contact">تواصل مع المؤسسة</Link>. وللاطلاع على مناطق التوصيل الحالية راجع <Link href="/delivery-areas">صفحة مناطق التوصيل</Link>.</span>
+                            </div>
+                        </div>
+                        <div v-else-if="feePendingSelected" class="commerce-alert" role="alert">
+                            <StoreIcon name="info" :size="18" />
+                            <div>
+                                <strong>منطقة {{ selectedZone?.name }} من مناطق التوصيل المعلنة، لكن رسم التوصيل إليها لم يُعتمد بعد.</strong>
+                                <span> لا يمكن إتمام التوصيل إليها حاليًا؛ اختر «استلام من المتجر» لإتمام طلبك، أو <Link href="/contact">تواصل مع المؤسسة</Link>.</span>
+                            </div>
+                        </div>
                         <label>المدينة
                             <input v-model="form.guest_city" autocomplete="address-level2">
                         </label>
@@ -201,8 +230,8 @@ function submit() {
                         <p v-if="fulfillment.freeDeliveryEnabled && fulfillment.freeDeliveryThreshold" class="commerce-muted">
                             التوصيل مجاني للطلبات التي يزيد مجموع منتجاتها على {{ formatMoney(fulfillment.freeDeliveryThreshold) }} ر.س في المناطق المشمولة.
                         </p>
-                        <p v-if="form.shipping_zone && !quote.shipping_available" class="commerce-error">
-                            هذه المنطقة غير متاحة للتوصيل حاليًا؛ اختر منطقة أخرى أو الاستلام من المتجر.
+                        <p v-if="form.shipping_zone && !quote.shipping_available && !otherAreaSelected && !feePendingSelected" class="commerce-error">
+                            {{ quote.shipping_message || 'هذه المنطقة غير متاحة للتوصيل حاليًا؛ اختر منطقة أخرى أو الاستلام من المتجر.' }}
                         </p>
                     </template>
 
@@ -242,7 +271,7 @@ function submit() {
                     <button
                         type="submit"
                         class="button button-primary"
-                        :disabled="form.processing || quoteLoading || Boolean(quoteError) || needsZone || shippingUnavailable || !paymentMethods.length || cart.has_issues"
+                        :disabled="form.processing || quoteLoading || Boolean(quoteError) || needsZone || shippingUnavailable || otherAreaSelected || feePendingSelected || !paymentMethods.length || cart.has_issues"
                     >
                         <span>{{ form.processing ? 'جارٍ تنفيذ الطلب...' : 'تأكيد الطلب' }}</span>
                         <StoreIcon v-if="!form.processing" name="arrow-left" :size="16" />
@@ -272,7 +301,9 @@ function submit() {
                         </div>
                         <div>
                             <dt>رسوم التوصيل</dt>
-                            <dd v-if="needsZone || !quote.shipping_available" class="commerce-muted">تظهر بعد اختيار منطقة التوصيل</dd>
+                            <dd v-if="otherAreaSelected" class="commerce-muted">قريباً ستكون متاحة</dd>
+                            <dd v-else-if="feePendingSelected" class="commerce-muted">الرسم لم يُعتمد بعد</dd>
+                            <dd v-else-if="needsZone || !quote.shipping_available" class="commerce-muted">تظهر بعد اختيار منطقة التوصيل</dd>
                             <dd v-else-if="quote.free_delivery" class="numeric"><strong>مجاني</strong></dd>
                             <dd v-else class="numeric">{{ formatMoney(quote.shipping_fee ?? 0) }} ر.س</dd>
                         </div>
@@ -282,7 +313,8 @@ function submit() {
                         </div>
                         <div class="commerce-grand">
                             <dt>الإجمالي قبل التأكيد</dt>
-                            <dd v-if="needsZone || !quote.shipping_available" class="commerce-muted">بعد اختيار المنطقة</dd>
+                            <dd v-if="otherAreaSelected || feePendingSelected" class="commerce-muted">اختر الاستلام من المتجر لإتمام الطلب</dd>
+                            <dd v-else-if="needsZone || !quote.shipping_available" class="commerce-muted">بعد اختيار المنطقة</dd>
                             <dd v-else class="numeric">{{ formatMoney(quote.total) }} ر.س</dd>
                         </div>
                     </dl>
