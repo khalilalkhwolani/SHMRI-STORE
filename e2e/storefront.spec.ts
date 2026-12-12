@@ -55,7 +55,7 @@ test('admin login page loads, redirects guests, and authenticates with CI fixtur
         await page.getByRole('textbox', { name: /كلمة المرور/ }).fill(password!);
         await submit.click();
         await expect(page).toHaveURL(/\/admin\/?$/);
-        await expect(page.getByText('إجمالي المنتجات', { exact: true })).toBeVisible();
+        await expect(page.getByText('منتجات المؤسسة', { exact: true })).toBeVisible({ timeout: 15_000 });
     }
 
     expect(assetFailures, 'Filament assets must load successfully').toEqual([]);
@@ -76,8 +76,12 @@ test('storefront is usable on a mobile viewport', async ({ page }) => {
 test('guest order tracking page loads without an account', async ({ page }) => {
     await page.goto('/orders/track');
     await expect(page.getByRole('heading', { name: 'تتبع طلبك' })).toBeVisible();
-    await expect(page.getByLabel(/مرجع الطلب/)).toBeVisible();
-    await expect(page.getByLabel(/رمز التتبع/)).toBeVisible();
+    // The recovery form below repeats the reference label; scope to the
+    // primary tracking form (first form on the page).
+    const trackForm = page.locator('form.commerce-form').first();
+    await expect(trackForm.getByLabel(/مرجع الطلب/)).toBeVisible();
+    await expect(trackForm.getByLabel(/رمز التتبع/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'فقدت رمز التتبع؟' })).toBeVisible();
 });
 
 // Full purchase flow runs only against an isolated test environment where
@@ -125,20 +129,21 @@ test('guest can buy with fake payment and track the order (dev sales only)', asy
 
     // Fake payment page (development/testing only). Capture the one-time
     // tracking token and the order reference before paying.
-    await expect(page.getByRole('heading', { name: /إتمام الدفع/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /إتمام الدفع/ })).toBeVisible({ timeout: 15_000 });
     const token = (await page.locator('.commerce-token code').innerText()).trim();
     expect(token.length).toBeGreaterThanOrEqual(32);
     const orderReference = (await page.locator('bdi[dir="ltr"]').first().innerText()).trim();
     expect(orderReference).not.toBe('');
 
     await page.getByRole('button', { name: 'ادفع الآن' }).click();
-    await expect(page.getByText(/رمز تتبع طلبك/)).toBeVisible();
+    await expect(page.getByText(/رمز تتبع طلبك/)).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('مدفوع', { exact: true })).toBeVisible();
 
     // Guest tracking in a fresh navigation: reference + token, no account.
     await page.goto('/orders/track');
-    await page.getByLabel(/مرجع الطلب/).fill(orderReference);
-    await page.getByLabel(/رمز التتبع/).fill(token);
+    const trackForm = page.locator('form.commerce-form').first();
+    await trackForm.getByLabel(/مرجع الطلب/).fill(orderReference);
+    await trackForm.getByLabel(/رمز التتبع/).fill(token);
     await page.getByRole('button', { name: 'عرض الطلب' }).click();
     await expect(page.getByRole('heading', { name: new RegExp(orderReference) })).toBeVisible();
     await expect(page.getByText('مدفوع', { exact: true })).toBeVisible();
@@ -165,6 +170,6 @@ test('guest can order with delivery and cash on delivery (dev sales only)', asyn
     await page.getByLabel(/أوافق على سياسات/).check();
     await page.getByRole('button', { name: 'تأكيد الطلب' }).click();
 
-    await expect(page.getByText(/رمز تتبع طلبك/)).toBeVisible();
+    await expect(page.getByText(/رمز تتبع طلبك/)).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('65.00 ر.س').first()).toBeVisible();
 });

@@ -53,3 +53,40 @@
 | TC-048 | Guest access recovery | Phone match grants nothing, flags admin review + audit, generic response, rate limited | Pest |
 | TC-049 | Dashboard indicators | Merchant-only counts/sums, money from ledger, presentation excluded | Pest |
 | TC-050 | Reports + CSV export | Date/status filters, merchant-only, staff blocked from money reports, export audit-logged | Pest |
+| TC-051 | Acceptance journey: COD end-to-end | Checkout (zone fee) → reserve → confirm/prepare → dispatch issues once → deliver completes → collection booked in ledger, remaining 0.00, payment paid | Pest (AcceptanceJourneysTest) |
+| TC-052 | Acceptance journey: bank transfer end-to-end | Dispatch blocked before full payment; admin books transfer in ledger → paid → dispatch → pickup completes | Pest (AcceptanceJourneysTest) |
+| TC-053 | Acceptance journey: internal description cleanup | Re-import `--publish` replaces exact import-generated internal short/category descriptions with manifest product descriptions (even when already published); owner edits untouched; idempotent | Pest (AcceptanceJourneysTest) + live bundle re-import |
+| TC-054 | Catalog bundle regenerated + restored | Export merchant-only (6 categories, 10 products, 10 images, clean descriptions); import into fresh DB twice: 10/6 then 0 new/10 skipped; owner name/price edit preserved | Live (isolated DB) + Pest (CatalogBundleTest) |
+| TC-055 | Admin login through e2e server | Filament/Livewire login submits and dashboard loads (router script required; plain `php -S -t public` 404s Livewire assets) | Playwright with `E2E_ADMIN_*` fixture |
+| TC-056 | Guest tracking with recovery form | Primary track form scoped in e2e (recovery form repeats the reference label); recovery heading present | Playwright |
+
+## Acceptance journeys (phase 9, 2026-12-12)
+
+Journey-level acceptance, executed — not inferred from test counts.
+Environment: PHP 8.3.6 wrapper, PostgreSQL 16 local (`shmri_test`,
+`shmri_e2e`, display `shmri_store`), Playwright Chromium.
+
+| # | Journey | Result | Evidence |
+|---|---|---|---|
+| 1 | Product admin + publish | Pass | Pest panel create-with-gallery + publish test; storefront visibility tests; live presentation screenshots |
+| 2 | Customer purchase + full order | Pass | Playwright 9/9 on `shmri_e2e` (`E2E_SALES=1`, incl. fake-payment tracking + delivery COD); Pest HTTP checkout/quote/price-change/stock-out/retry |
+| 3 | COD + bank transfer to ledger collection | Pass | New AcceptanceJourneysTest TC-051/TC-052; ledger reconciliation tests TC-038/039 |
+| 4 | Reserve → issue → deliver → collect → complete | Pass | TC-051 single journey; stock issued exactly once; `completed` = delivery confirmed (BUSINESS-RULES), payment is a separate axis settled via ledger |
+| 5 | Cancel + partial return + refund | Pass | Cancel releases once; partial receipts accumulate sound/damaged with ledger-linked refund (TC-046/047) |
+| 6 | Free delivery boundary 500/500.01 | Pass | TC-032/033 strict boundary, basis, included-zone and re-quote tests |
+| 7 | Failed delivery / refusal / warehouse return | Pass | TC-035/036/037 retry without double issue, sound restock once, damaged documented |
+| 8 | Owner-data protection + catalog re-import | Pass | TC-021/022/053/054; live fresh-DB double import idempotent, owner edit preserved; bundle regenerated with clean descriptions |
+| 9 | Staff permissions (owner/admin/staff) | Pass | Permission-matrix, HTTP blocks, reports/export staff limits (TC-050); admin login exercised in Playwright (TC-055) |
+| 10 | Presentation-data leak prevention | Pass (code) | TC-015/017/018/024/049/050 storefront/sitemap/export/dashboard/reports/production; note: 4 legacy fake orders (2026-12-12 02:14, pre-isolation, `is_presentation=false`) still sit in the local display DB and inflate its dashboard — local data residue, not a code leak; cleanup needs owner approval |
+| 11 | Concurrency + transaction integrity | Pass | Two-process last-unit race, rollback, idempotency, callback dedupe tests in full suite |
+| 12 | Responsive / mobile | Pass | Playwright mobile viewport + purchase at 390px; screenshots `v1-home-mobile.png`, `v1-checkout-mobile.png` inspected |
+
+Suite totals at acceptance: Pest 137 passed / 1684 assertions,
+Playwright 9/9, `npm run typecheck` + `npm run build` (610 modules),
+Pint PASS (182 files), `composer validate` OK. Migrations
+`..._000017` + `..._000018` applied to display DB `shmri_store`
+(000015/000016 already applied); row counts unchanged
+(20 products incl. 10 presentation copies, 6 categories, 4 orders).
+Presentation mode switched on for screenshots, then off; merchant
+settings restored exactly (diff-verified), temporary owner deleted.
+Activated in production: nothing.

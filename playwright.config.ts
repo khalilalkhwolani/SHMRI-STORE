@@ -18,9 +18,12 @@ export default defineConfig({
         // Serve through the PHP binary on PATH directly instead of
         // `artisan serve`: artisan re-spawns PHP_BINARY, which bypasses
         // wrapper/ini setups (extensions then go missing and every page
-        // fatals). `php -S -t public` falls back to public/index.php for
-        // application routes and serves static assets as-is.
-        command: 'php -S 127.0.0.1:8000 -t public',
+        // fatals). The Laravel router script (run from public/, its
+        // expected cwd) is required: plain `php -S -t public` 404s
+        // Livewire's dynamic asset/update routes, so the Filament admin
+        // login silently never submits.
+        command:
+            'cd public && php -S 127.0.0.1:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php',
         url: 'http://127.0.0.1:8000/up',
         reuseExistingServer: !process.env.CI,
         timeout: 120_000,

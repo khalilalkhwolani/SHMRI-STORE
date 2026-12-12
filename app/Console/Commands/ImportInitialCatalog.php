@@ -71,27 +71,52 @@ class ImportInitialCatalog extends Command
                     ['slug' => $categoryData['slug']],
                     [
                         'name' => $categoryData['name'],
-                        'description' => $categoryData['description'] ?? 'تصنيف من كتالوج المؤسسة — جاهز لمراجعة المالك وتفعيله.',
+                        'description' => $categoryData['description'] ?? ($publish
+                            ? null
+                            : 'تصنيف من كتالوج المؤسسة — جاهز لمراجعة المالك وتفعيله.'),
                         'sort_order' => $categoryData['sort_order'] ?? 0,
                         'is_active' => $publish,
                     ],
                 );
 
-                if ($publish && ! $categories[$categoryData['slug']]->is_active) {
-                    $categories[$categoryData['slug']]->update(['is_active' => true]);
+                if ($publish) {
+                    $categoryChanges = [];
+                    if (! $categories[$categoryData['slug']]->is_active) {
+                        $categoryChanges['is_active'] = true;
+                    }
+                    // Exact import-generated internal wording only; an
+                    // owner-edited category description is never overwritten.
+                    if (($categoryData['description'] ?? null) !== null
+                        && in_array($categories[$categoryData['slug']]->description, [
+                            'تصنيف مقترح من صور المنتجات الأولية — يحتاج مراجعة المالك وتفعيله قبل النشر.',
+                            'تصنيف من كتالوج المؤسسة — جاهز لمراجعة المالك وتفعيله.',
+                        ], true)) {
+                        $categoryChanges['description'] = $categoryData['description'];
+                    }
+                    if ($categoryChanges !== []) {
+                        $categories[$categoryData['slug']]->update($categoryChanges);
+                    }
                 }
             }
 
             foreach ($manifest['products'] as $item) {
                 $existing = Product::withTrashed()->where('sku', $item['key'])->first();
                 if ($existing !== null) {
-                    if ($publish && $existing->deleted_at === null && $existing->status !== 'published') {
-                        $existing->update([
-                            ...$this->cleanedDraftLabels($existing, $item),
-                            'status' => 'published',
-                            'published_at' => $existing->published_at ?? now(),
-                        ]);
-                        $published++;
+                    if ($publish && $existing->deleted_at === null) {
+                        // Clean only import-generated labels the owner never
+                        // edited (exact match), even on already-published
+                        // products, so internal wording never stays public.
+                        $changes = $this->cleanedDraftLabels($existing, $item);
+                        if ($existing->status !== 'published') {
+                            $changes['status'] = 'published';
+                            $changes['published_at'] = $existing->published_at ?? now();
+                            $published++;
+                        }
+                        if ($changes !== []) {
+                            $existing->update($changes);
+                        } else {
+                            $skipped++;
+                        }
                     } else {
                         $skipped++;
                     }
@@ -125,8 +150,10 @@ class ImportInitialCatalog extends Command
                     'category_id' => $categories[$item['category']]->id ?? null,
                     'name' => $publish ? $this->publishedName($item['name']) : $item['name'],
                     'slug' => $item['slug'],
+                    // Public cards show only a real product description from
+                    // the manifest; never internal review/inquiry wording.
                     'short_description' => $item['short_description'] ?? ($publish
-                        ? 'منتج من كتالوج مؤسسة سعود الشمري للبلاستيك — السعر والكمية ووحدة البيع تُؤكد عند الاستفسار.'
+                        ? null
                         : 'مسودة أولية من صورة منتج — السعر والمواصفات والكمية تحتاج اعتماد المالك قبل النشر.'),
                     'specifications' => $specifications,
                     'size_label' => $item['size_label'] ?? null,
@@ -212,8 +239,13 @@ class ImportInitialCatalog extends Command
             $changes['name'] = $this->publishedName($item['name']);
         }
 
-        if ($product->short_description === 'مسودة أولية من صورة منتج — السعر والمواصفات والكمية تحتاج اعتماد المالك قبل النشر.') {
-            $changes['short_description'] = 'منتج من كتالوج مؤسسة سعود الشمري للبلاستيك — السعر والكمية ووحدة البيع تُؤكد عند الاستفسار.';
+        // Replace only the exact import-generated internal texts with the
+        // manifest's real product description; owner edits are preserved.
+        if (in_array($product->short_description, [
+            'مسودة أولية من صورة منتج — السعر والمواصفات والكمية تحتاج اعتماد المالك قبل النشر.',
+            'منتج من كتالوج مؤسسة سعود الشمري للبلاستيك — السعر والكمية ووحدة البيع تُؤكد عند الاستفسار.',
+        ], true)) {
+            $changes['short_description'] = $item['short_description'] ?? null;
         }
 
         if (in_array($product->unit_label, ['وحدة للمراجعة', 'وحدة البيع للمراجعة'], true)) {

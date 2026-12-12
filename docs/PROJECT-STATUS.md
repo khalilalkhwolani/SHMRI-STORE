@@ -367,3 +367,55 @@ scheduled in the foundation-gaps phase). Full record:
 - Coordinator must apply migration `..._000018` to display/production-like
   databases before serving this code; production sales/payment remain
   not Activated.
+
+## Acceptance by journeys (phase 9, 2026-12-12, Implemented/Tested; Activated = nothing)
+- All 12 acceptance journeys executed and passed (product admin/publish,
+  guest purchase, COD + bank transfer to ledger collection,
+  reserve→issue→deliver→collect→complete, cancel/partial-return/refund,
+  free-delivery 500/500.01 boundary, failed-delivery/refusal/warehouse
+  return, owner-data protection + catalog re-import, staff permissions,
+  presentation-leak prevention, concurrency/transaction integrity,
+  responsive/mobile). Evidence table: `docs/SCENARIO-MATRIX.md`
+  (TC-051..TC-056 + journey table).
+- Gaps found and fixed in this phase: (1) import-generated internal
+  wording («السعر والكمية تُؤكد عند الاستفسار» / proposed-category text)
+  stayed on public cards — `shmri:import-initial-catalog --publish` now
+  cleans the exact generated texts to the manifest's real product
+  descriptions (owner edits untouched, incl. already-published rows),
+  display-DB descriptions cleaned, catalog bundle regenerated
+  (6 categories, 10 products, 10 images) and re-import verified
+  idempotent on a fresh database with owner edits preserved;
+  (2) Playwright tracking selectors broke when the recovery form
+  repeated the reference label — scoped to the primary form;
+  (3) the e2e web server (`php -S -t public`) 404'd Livewire assets so
+  Filament login never submitted — now serves via the Laravel router
+  script from `public/`, and admin login is exercised with the
+  `E2E_ADMIN_*` fixture; stale dashboard label in the spec updated
+  («منتجات المؤسسة»); post-submit expectations allow 15s under
+  parallel workers.
+- Migrations `..._000017` + `..._000018` applied to the local display
+  database `shmri_store` (000015/000016 were already applied); counts
+  unchanged (20 products incl. 10 presentation copies, 6 categories,
+  4 orders). Known local residue: those 4 orders are legacy fake-payment
+  orders from before presentation isolation (`is_presentation=false`,
+  2026-12-12 02:14) and inflate the local dashboard; they are not
+  merchant sales and were left untouched pending owner-approved cleanup.
+- Final verification: Pest **137 passed / 1684 assertions**, Playwright
+  **9/9** (`E2E_SALES=1` on isolated `shmri_e2e`, admin login included),
+  `npm run typecheck` green, `npm run build` green (610 modules),
+  Pint PASS (182 files), `composer validate` OK. Final screenshots
+  `v1-home/products/product/cart/checkout/track/admin/home-mobile/
+  checkout-mobile.png` captured in isolated presentation mode and
+  inspected visually; presentation then switched off, merchant settings
+  restored exactly (diff-verified), temporary owner account deleted.
+- Pending merchant decisions are collected in one file:
+  `docs/OWNER-DECISIONS-PENDING.md` (approved prices/units/stock,
+  min/multiple, delivery zones/fees/durations/free-delivery confirmation,
+  COD/bank approval + account data, delivery-fee refund and partial-return
+  proportionality, redelivery attempts, notification channel + production
+  mail, official data/tax/policies, hosting/publishing). No answers are
+  assumed anywhere in code or docs.
+- **Activated: nothing.** Default mode remains catalog + inquiry;
+  production sales/payment/shipping stay server-blocked until merchant
+  approval, compliance gates and a prepared production environment.
+  No merge to `main`, no publishing, no real sales.
