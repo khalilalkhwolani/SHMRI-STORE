@@ -1683,6 +1683,16 @@ svg {
     font-weight: 700;
 }
 
+.filter-radio-row--parent {
+    font-weight: 700;
+    color: var(--charcoal);
+}
+
+.filter-radio-row--child {
+    padding-inline-start: 22px;
+    font-size: 12.5px;
+}
+
 .filter-radio-row input {
     accent-color: var(--brand-dark);
     width: 15px;
@@ -3433,8 +3443,8 @@ svg {
    muted #66736D = 4.96:1); brand-primary #008B49 (4.38:1) is decorative only.
    ========================================================================== */
 
-/* Reveal on scroll */
-.reveal { opacity: 0; transform: translateY(14px); transition: opacity var(--dur-med) var(--ease-out), transform var(--dur-med) var(--ease-out); }
+/* Sections always render visible so tall product/category grids never stay hidden */
+.reveal { opacity: 1; transform: none; transition: opacity var(--dur-med) var(--ease-out), transform var(--dur-med) var(--ease-out); }
 .reveal.is-visible { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) {
     .reveal { opacity: 1; transform: none; transition: none; }

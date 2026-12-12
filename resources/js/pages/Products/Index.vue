@@ -63,9 +63,11 @@ const activeCategoryName = computed(() => {
     return props.categories.find((c) => c.slug === form.category)?.name ?? form.category;
 });
 
-const totalCategoryCount = computed(() =>
-    props.categories.reduce((sum, cat) => sum + (cat.products_count ?? 0), 0),
-);
+const totalCategoryCount = computed(() => {
+    const roots = props.categories.filter((c) => !c.parent_id);
+    const source = roots.length ? roots : props.categories;
+    return source.reduce((sum, cat) => sum + (cat.products_count ?? 0), 0);
+});
 
 const hasActiveFilters = computed(() => Boolean(
     form.q.trim()
@@ -270,7 +272,11 @@ function clearPriceType() { form.price_type = ''; applyFilters(); }
                                 <label
                                     v-for="category in categories"
                                     :key="category.id"
-                                    :class="['filter-radio-row', { active: form.category === category.slug }]"
+                                    :class="[
+                                        'filter-radio-row',
+                                        category.parent_id ? 'filter-radio-row--child' : 'filter-radio-row--parent',
+                                        { active: form.category === category.slug },
+                                    ]"
                                 >
                                     <input
                                         v-model="form.category"
