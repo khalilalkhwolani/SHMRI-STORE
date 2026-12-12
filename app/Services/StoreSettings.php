@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\DeliveryZone;
 use App\Models\StoreSetting;
 use App\Models\User;
 use Illuminate\Database\QueryException;
@@ -26,7 +27,7 @@ class StoreSettings
     private const BOOLEAN_KEYS = [
         'sales_enabled', 'pickup_enabled', 'delivery_enabled', 'tax_enabled',
         'prices_include_tax', 'fake_payment_enabled', 'cod_enabled',
-        'bank_transfer_enabled', 'demo_commerce_enabled',
+        'bank_transfer_enabled', 'demo_commerce_enabled', 'free_delivery_enabled',
     ];
 
     /** @var list<string> */
@@ -52,9 +53,18 @@ class StoreSettings
             // value below is assumed; the merchant configures real values.
             'pickup_enabled' => false,
             'delivery_enabled' => false,
-            'delivery_fee' => null, // decimal string when configured
-            'shipping_zones' => null, // JSON: [{"name":"...","fee":"0.00"}]
+            // Flat approved fee, used only when no delivery zones exist.
+            // Zones/fees/durations live in `delivery_zones` (Filament),
+            // not in a JSON setting. Null = no approved fee (never free).
+            'delivery_fee' => null,
             'delivery_time_text' => null, // disclosed before checkout when set
+            // Free delivery (owner directive): orders whose products
+            // subtotal is strictly above the threshold, in zones the
+            // merchant marks as included. Basis documented in
+            // docs/BUSINESS-RULES.md. Configurable; on by default per
+            // directive, threshold 500.00 SAR.
+            'free_delivery_enabled' => true,
+            'free_delivery_threshold' => '500.00',
             'tax_enabled' => false,
             'tax_rate_percent' => null,
             'prices_include_tax' => false,
@@ -160,29 +170,36 @@ class StoreSettings
     }
 
     /**
-     * Configured shipping zones (name + fee). Empty until the merchant
-     * defines real zones/fees; nothing is assumed.
+     * Selectable delivery zones from `delivery_zones`: active zones with
+     * a merchant-approved fee only. A zone without an approved fee is
+     * never offered (missing fee is not free delivery).
      *
-     * @return list<array{name: string, fee: string}>
+     * @return list<array{id: int, name: string, fee: string, delivery_time_text: ?string, free_delivery_included: bool}>
      */
     public function shippingZones(): array
     {
-        $raw = $this->get('shipping_zones');
-        if (! is_string($raw) || trim($raw) === '') {
-            return [];
+        try {
+            return DeliveryZone::query()->selectable()->get()
+                ->map(fn (DeliveryZone $zone): array => [
+                    'id' => $zone->id,
+                    'name' => $zone->name,
+                    'fee' => (string) $zone->fee,
+                    'delivery_time_text' => $zone->delivery_time_text,
+                    'free_delivery_included' => (bool) $zone->free_delivery_included,
+                ])->all();
+        } catch (QueryException) {
+            return []; // table not migrated yet (fresh install)
         }
-        $decoded = json_decode($raw, true);
-        if (! is_array($decoded)) {
-            return [];
-        }
-        $zones = [];
-        foreach ($decoded as $zone) {
-            if (is_array($zone) && isset($zone['name'], $zone['fee']) && is_numeric($zone['fee']) && (float) $zone['fee'] >= 0) {
-                $zones[] = ['name' => (string) $zone['name'], 'fee' => number_format((float) $zone['fee'], 2, '.', '')];
-            }
-        }
+    }
 
-        return $zones;
+    /** Whether any active zone exists at all (even without a fee). */
+    public function hasActiveDeliveryZones(): bool
+    {
+        try {
+            return DeliveryZone::query()->where('is_active', true)->exists();
+        } catch (QueryException) {
+            return false;
+        }
     }
 
     /**
@@ -193,6 +210,12 @@ class StoreSettings
      */
     public function paymentMethods(): array
     {
+        // No payment method is production-active without merchant
+        // approval + compliance gate; sales themselves are blocked in
+        // production, and no method is even offered there.
+        if (app()->environment('production')) {
+            return [];
+        }
         $methods = [];
         if ($this->fakePaymentEnabled()) {
             $methods[] = ['key' => 'fake', 'label' => 'الدفع الإلكتروني', 'instructions' => null];
@@ -245,8 +268,14 @@ class StoreSettings
             ]);
         }
 
-        foreach (['delivery_fee', 'minimum_order_amount'] as $key) {
-            if (isset($values[$key]) && $values[$key] !== '' && (! is_numeric($values[$key]) || (float) $values[$key] < 0)) {
+        if (app()->environment('production') && ($bool('cod_enabled') || $bool('bank_transfer_enabled'))) {
+            throw ValidationException::withMessages([
+                'cod_enabled' => 'الدفع عند الاستلام والتحويل البنكي غير مفعّلين إنتاجيًا دون اعتماد المؤسسة وبوابة الامتثال.',
+            ]);
+        }
+
+        foreach (['delivery_fee', 'minimum_order_amount', 'free_delivery_threshold'] as $key) {
+            if (isset($values[$key]) && $values[$key] !== '' && $values[$key] !== null && (! is_numeric($values[$key]) || (float) $values[$key] < 0)) {
                 throw ValidationException::withMessages([$key => 'قيمة مالية غير صالحة.']);
             }
         }
@@ -265,21 +294,19 @@ class StoreSettings
             }
         }
 
-        foreach (self::INTEGER_KEYS as $key) {
-            if (isset($values[$key]) && (! is_numeric($values[$key]) || (int) $values[$key] < 1)) {
-                throw ValidationException::withMessages([$key => 'قيمة عددية غير صالحة.']);
+        if ($bool('free_delivery_enabled')) {
+            $threshold = array_key_exists('free_delivery_threshold', $values)
+                ? $values['free_delivery_threshold'] : $this->get('free_delivery_threshold');
+            if ($threshold === null || $threshold === '' || ! is_numeric($threshold) || (float) $threshold < 0) {
+                throw ValidationException::withMessages([
+                    'free_delivery_threshold' => 'لا يمكن تفعيل التوصيل المجاني دون حد صالح.',
+                ]);
             }
         }
 
-        if (isset($values['shipping_zones']) && is_string($values['shipping_zones']) && trim($values['shipping_zones']) !== '') {
-            $decoded = json_decode($values['shipping_zones'], true);
-            if (! is_array($decoded)) {
-                throw ValidationException::withMessages(['shipping_zones' => 'مناطق الشحن يجب أن تكون JSON صالحًا.']);
-            }
-            foreach ($decoded as $zone) {
-                if (! is_array($zone) || ! isset($zone['name'], $zone['fee']) || ! is_numeric($zone['fee']) || (float) $zone['fee'] < 0) {
-                    throw ValidationException::withMessages(['shipping_zones' => 'كل منطقة شحن تحتاج اسمًا ورسمًا غير سالب.']);
-                }
+        foreach (self::INTEGER_KEYS as $key) {
+            if (isset($values[$key]) && (! is_numeric($values[$key]) || (int) $values[$key] < 1)) {
+                throw ValidationException::withMessages([$key => 'قيمة عددية غير صالحة.']);
             }
         }
 

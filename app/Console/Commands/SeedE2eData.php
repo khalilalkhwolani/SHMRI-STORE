@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Category;
+use App\Models\DeliveryZone;
 use App\Models\Product;
 use App\Services\StoreSettings;
 use Illuminate\Console\Command;
@@ -81,15 +82,20 @@ class SeedE2eData extends Command
             'sales_enabled' => true,
             'pickup_enabled' => true,
             'delivery_enabled' => true,
-            'shipping_zones' => json_encode([
-                ['name' => 'داخل المدينة', 'fee' => '15.00'],
-            ], JSON_UNESCAPED_UNICODE),
+            'free_delivery_enabled' => true,
+            'free_delivery_threshold' => '500.00',
             'cod_enabled' => true,
             'bank_transfer_enabled' => true,
             'bank_transfer_instructions' => 'حوّل المبلغ ثم أرسل إشعار التحويل لفريق المؤسسة.',
             'fake_payment_enabled' => true,
             'demo_commerce_enabled' => false,
         ]);
+
+        DeliveryZone::query()->updateOrCreate(
+            ['name' => 'داخل المدينة'],
+            ['fee' => '15.00', 'delivery_time_text' => null,
+                'free_delivery_included' => true, 'is_active' => true, 'sort_order' => 0],
+        );
 
         $this->info('e2e purchase-journey data seeded into '.$database);
 

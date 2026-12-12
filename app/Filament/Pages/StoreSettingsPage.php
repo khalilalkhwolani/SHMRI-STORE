@@ -88,11 +88,12 @@ class StoreSettingsPage extends Page
                 Section::make('التجارة: الاستلام والتوصيل والشحن (بنية معلقة حتى اعتماد المؤسسة)')->schema([
                     Toggle::make('pickup_enabled')->label('تفعيل الاستلام من المتجر'),
                     Toggle::make('delivery_enabled')->label('تفعيل التوصيل'),
-                    TextInput::make('delivery_fee')->label('رسم التوصيل الافتراضي (ر.س)')->numeric()->minValue(0)
-                        ->helperText('اتركه فارغًا حتى اعتماد رسم حقيقي؛ يُفصح عنه قبل تأكيد الطلب.'),
-                    Textarea::make('shipping_zones')->label('مناطق الشحن ورسومها (JSON)')
-                        ->helperText('مثال الشكل فقط: [{"name":"اسم المنطقة","fee":"0.00"}] — لا تُدخل مناطق/رسومًا غير معتمدة.')
-                        ->rows(3),
+                    TextInput::make('delivery_fee')->label('رسم توصيل ثابت معتمد (ر.س)')->numeric()->minValue(0)
+                        ->helperText('يُستخدم فقط عند عدم وجود مناطق توصيل. مناطق التوصيل ورسومها ومددها تُدار من صفحة «مناطق التوصيل» في اللوحة. اتركه فارغًا حتى اعتماد رسم حقيقي؛ غياب رسم معتمد لا يعني توصيلًا مجانيًا.'),
+                    Toggle::make('free_delivery_enabled')->label('تفعيل التوصيل المجاني فوق حد')
+                        ->helperText('يُحتسب على مجموع المنتجات قبل رسوم التوصيل والضريبة، وللمناطق المحددة كمشمولة فقط.'),
+                    TextInput::make('free_delivery_threshold')->label('حد التوصيل المجاني (ر.س)')->numeric()->minValue(0)
+                        ->helperText('المجاني لما يزيد على الحد صرامةً: عند الحد بالضبط يُدفع الرسم.'),
                     TextInput::make('delivery_time_text')->label('مدة التوصيل المعلنة')->maxLength(190)
                         ->helperText('تُعرض للعميل قبل إتمام الشراء متى أُدخلت.'),
                     TextInput::make('minimum_order_amount')->label('الحد الأدنى للطلب (ر.س)')->numeric()->minValue(0),

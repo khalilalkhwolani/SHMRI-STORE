@@ -11,15 +11,21 @@ defineOptions({ layout: StoreLayout });
 const props = defineProps<{
     cart: CartData;
     quote: {
-        subtotal: string; shipping_fee: string; tax_amount: string;
-        tax_rate_percent: string | null; prices_include_tax: boolean;
-        tax_enabled: boolean; total: string;
+        subtotal: string; shipping_fee: string | null; shipping_available: boolean;
+        free_delivery: boolean; delivery_time_text: string | null;
+        tax_amount: string; tax_rate_percent: string | null;
+        prices_include_tax: boolean; tax_enabled: boolean; total: string;
     };
     fulfillment: {
         pickupEnabled: boolean; deliveryEnabled: boolean;
         deliveryFee: string | null;
-        zones: Array<{ name: string; fee: string }>;
+        zones: Array<{
+            name: string; fee: string; delivery_time_text: string | null;
+            free_delivery_included: boolean;
+        }>;
         deliveryTimeText: string | null;
+        freeDeliveryEnabled: boolean;
+        freeDeliveryThreshold: string | null;
     };
     paymentMethods: Array<{ key: string; label: string; instructions: string | null }>;
     policyText: string | null;
@@ -84,9 +90,11 @@ watch(
 
 const needsZone = computed(() => form.fulfillment_method === 'delivery'
     && props.fulfillment.zones.length > 0 && !form.shipping_zone);
+const shippingUnavailable = computed(() => form.fulfillment_method === 'delivery'
+    && !quote.value.shipping_available);
 
 function submit() {
-    if (quoteLoading.value || quoteError.value || needsZone.value) return;
+    if (quoteLoading.value || quoteError.value || needsZone.value || shippingUnavailable.value) return;
     form.post('/checkout');
 }
 </script>
@@ -175,7 +183,7 @@ function submit() {
                             <select v-model="form.shipping_zone" required>
                                 <option value="" disabled>اختر المنطقة</option>
                                 <option v-for="zone in fulfillment.zones" :key="zone.name" :value="zone.name">
-                                    {{ zone.name }} — {{ formatMoney(zone.fee) }} ر.س
+                                    {{ zone.name }} — {{ formatMoney(zone.fee) }} ر.س<template v-if="zone.delivery_time_text"> · {{ zone.delivery_time_text }}</template>
                                 </option>
                             </select>
                             <span v-if="form.errors.shipping_zone" class="commerce-error">{{ form.errors.shipping_zone }}</span>
@@ -187,8 +195,14 @@ function submit() {
                             <textarea v-model="form.guest_address" rows="2" autocomplete="street-address" />
                             <span v-if="form.errors.guest_address" class="commerce-error">{{ form.errors.guest_address }}</span>
                         </label>
-                        <p v-if="fulfillment.deliveryTimeText" class="commerce-muted">
-                            مدة التوصيل المعلنة: {{ fulfillment.deliveryTimeText }}
+                        <p v-if="quote.delivery_time_text || fulfillment.deliveryTimeText" class="commerce-muted">
+                            مدة التوصيل المعلنة: {{ quote.delivery_time_text || fulfillment.deliveryTimeText }}
+                        </p>
+                        <p v-if="fulfillment.freeDeliveryEnabled && fulfillment.freeDeliveryThreshold" class="commerce-muted">
+                            التوصيل مجاني للطلبات التي يزيد مجموع منتجاتها على {{ formatMoney(fulfillment.freeDeliveryThreshold) }} ر.س في المناطق المشمولة.
+                        </p>
+                        <p v-if="form.shipping_zone && !quote.shipping_available" class="commerce-error">
+                            هذه المنطقة غير متاحة للتوصيل حاليًا؛ اختر منطقة أخرى أو الاستلام من المتجر.
                         </p>
                     </template>
 
@@ -228,7 +242,7 @@ function submit() {
                     <button
                         type="submit"
                         class="button button-primary"
-                        :disabled="form.processing || quoteLoading || Boolean(quoteError) || needsZone || !paymentMethods.length || cart.has_issues"
+                        :disabled="form.processing || quoteLoading || Boolean(quoteError) || needsZone || shippingUnavailable || !paymentMethods.length || cart.has_issues"
                     >
                         <span>{{ form.processing ? 'جارٍ تنفيذ الطلب...' : 'تأكيد الطلب' }}</span>
                         <StoreIcon v-if="!form.processing" name="arrow-left" :size="16" />
@@ -258,8 +272,9 @@ function submit() {
                         </div>
                         <div>
                             <dt>رسوم التوصيل</dt>
-                            <dd v-if="needsZone" class="commerce-muted">تظهر بعد اختيار منطقة التوصيل</dd>
-                            <dd v-else class="numeric">{{ formatMoney(quote.shipping_fee) }} ر.س</dd>
+                            <dd v-if="needsZone || !quote.shipping_available" class="commerce-muted">تظهر بعد اختيار منطقة التوصيل</dd>
+                            <dd v-else-if="quote.free_delivery" class="numeric"><strong>مجاني</strong></dd>
+                            <dd v-else class="numeric">{{ formatMoney(quote.shipping_fee ?? 0) }} ر.س</dd>
                         </div>
                         <div v-if="quote.tax_enabled">
                             <dt>الضريبة ({{ quote.tax_rate_percent }}%){{ quote.prices_include_tax ? ' — مشمولة في الأسعار' : '' }}</dt>
@@ -267,7 +282,7 @@ function submit() {
                         </div>
                         <div class="commerce-grand">
                             <dt>الإجمالي قبل التأكيد</dt>
-                            <dd v-if="needsZone" class="commerce-muted">بعد اختيار المنطقة</dd>
+                            <dd v-if="needsZone || !quote.shipping_available" class="commerce-muted">بعد اختيار المنطقة</dd>
                             <dd v-else class="numeric">{{ formatMoney(quote.total) }} ر.س</dd>
                         </div>
                     </dl>

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Banner;
+use App\Models\DeliveryZone;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\StorePage;
@@ -99,11 +100,11 @@ it('published policy pages are shared in admin-defined order', function (): void
 it('checkout quote endpoint returns server totals for pickup and delivery with tax', function (): void {
     uxEnableSales([
         'delivery_enabled' => true,
-        'shipping_zones' => json_encode([['name' => 'داخل المدينة', 'fee' => '15.00']], JSON_UNESCAPED_UNICODE),
         'tax_enabled' => true,
         'tax_rate_percent' => '15',
         'prices_include_tax' => false,
     ]);
+    DeliveryZone::query()->create(['name' => 'داخل المدينة', 'fee' => '15.00', 'is_active' => true]);
     $product = uxProduct();
     $this->post('/cart', ['product_id' => $product->id, 'quantity' => 2])->assertRedirect();
 

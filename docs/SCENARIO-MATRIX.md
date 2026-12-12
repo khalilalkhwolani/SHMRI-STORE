@@ -34,3 +34,17 @@
 | TC-029 | Network retry after lost response | Same session cookie + key + payload returns original order, one reservation | Pest |
 | TC-030 | Guest purchase journey (browser) | Add (min/multiple) → cart quantity steps + subtotal → guest checkout → payment → tracking; delivery + COD total incl. zone fee | Playwright (isolated e2e DB) |
 | TC-031 | e2e seed guard | Refuses production/non-test databases; idempotent fixture | Pest |
+| TC-032 | Free delivery boundary | 499.99/500.00 pay zone fee, 500.01 free in included zone; basis = subtotal before fee/tax; threshold configurable/disableable | Pest (DeliveryAndCollectionsTest) |
+| TC-033 | Zone not included / zone change | Non-included zone pays fee above threshold; changing zone re-quotes total server-side | Pest |
+| TC-034 | Zone without approved fee | Not offered, quote shipping unavailable (null, not zero), checkout rejected; no zones + no flat fee = delivery unavailable; pickup free | Pest |
+| TC-035 | Failed delivery retry | delivery_failed → shipped → delivered, stock issued exactly once | Pest |
+| TC-036 | Refused receipt → warehouse | Sound restocked once, damaged documented not restocked, second receipt rejected, unpaid COD owes nothing | Pest |
+| TC-037 | Paid order refused | refund_pending on warehouse return, refund through ledger → refunded | Pest |
+| TC-038 | Manual collection ledger | Partial/exact/overpaid reconciled, actor+reference recorded, duplicate reference rejected, excess refundable | Pest |
+| TC-039 | Refund rules | Refund > net held rejected; partial refund re-opens live balance; duplicate refund reference rejected | Pest |
+| TC-040 | Remaining balance display | Admin order page/list + guest order page show collected/refunded/remaining from ledger | Pest (guest props) + Filament |
+| TC-041 | COD/bank production guard | Cannot enable in production, no method offered in production | Pest |
+| TC-042 | Duplicate callback/payment | Callback replay books ledger once; duplicate payment held as excess and refundable | Pest |
+| TC-043 | Expired attempt callback | No state change, nothing booked | Pest |
+| TC-044 | Late payment | Booked for review (paid_late_review), refundable; partial late accepted with re-reserve leaves remainder due | Pest |
+| TC-045 | Migration 000017 | JSON zones → delivery_zones preserved; provider/manual paid orders backfilled into ledger | Pest (DeliveryLedgerMigrationTest, throwaway DB) |

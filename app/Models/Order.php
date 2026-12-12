@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Support\Money;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -32,20 +34,27 @@ class Order extends Model
         // Part of the total received; remainder still due. Never treated
         // as paid for dispatch of prepaid methods.
         'partially_paid' => ['paid', 'refund_pending', 'partially_refunded', 'refunded'],
-        'paid' => ['refund_pending', 'refunded', 'partially_refunded'],
-        'refund_pending' => ['refunded', 'partially_refunded', 'paid'],
-        'partially_refunded' => ['refund_pending', 'refunded'],
-        'refunded' => [],
+        'paid' => ['refund_pending', 'refunded', 'partially_refunded', 'partially_paid'],
+        'refund_pending' => ['refunded', 'partially_refunded', 'paid', 'partially_paid'],
+        'partially_refunded' => ['refund_pending', 'refunded', 'paid', 'partially_paid'],
+        'refunded' => ['partially_paid', 'paid'],
         // Late payment after reservation expiry: never silently revived.
         // Admin either refunds it or explicitly accepts + re-reserves.
-        'paid_late_review' => ['refund_pending', 'refunded', 'paid'],
+        'paid_late_review' => ['refund_pending', 'refunded', 'partially_refunded', 'paid', 'partially_paid'],
     ];
 
     /** @var array<string, list<string>> */
     public const FULFILLMENT_TRANSITIONS = [
         'unfulfilled' => ['preparing'],
         'preparing' => ['shipped', 'picked_up'],
-        'shipped' => ['delivered'],
+        // Delivery failure / refused receipt never lose the goods:
+        // a failed attempt may be retried (shipped again, stock already
+        // issued exactly once) or the goods come back to the warehouse
+        // and are restocked exactly once via InventoryService.
+        'shipped' => ['delivered', 'delivery_failed', 'refused'],
+        'delivery_failed' => ['shipped', 'returned_to_warehouse'],
+        'refused' => ['returned_to_warehouse'],
+        'returned_to_warehouse' => [],
         'delivered' => ['returned'],
         'picked_up' => ['returned'],
         'returned' => [],
@@ -111,14 +120,18 @@ class Order extends Model
         'delivered' => 'تم التوصيل',
         'picked_up' => 'تم الاستلام',
         'returned' => 'مُرجَع',
+        'delivery_failed' => 'فشل التوصيل',
+        'refused' => 'رفض العميل الاستلام',
+        'returned_to_warehouse' => 'عادت البضاعة للمستودع',
     ];
 
     protected $fillable = [
         'public_reference', 'guest_name', 'guest_phone', 'guest_email',
         'guest_city', 'guest_address', 'guest_notes', 'fulfillment_method',
-        'shipping_zone', 'status', 'payment_status', 'fulfillment_status',
+        'shipping_zone', 'delivery_zone_id', 'status', 'payment_status', 'fulfillment_status',
         'return_status', 'reservation_status', 'payment_method', 'currency',
-        'subtotal', 'shipping_fee', 'tax_amount', 'tax_rate_percent',
+        'subtotal', 'shipping_fee', 'free_delivery_applied', 'delivery_time_snapshot',
+        'delivery_failure_reason', 'tax_amount', 'tax_rate_percent',
         'prices_include_tax', 'total', 'reservation_expires_at',
         'confirmed_at', 'cancelled_at', 'cancellation_reason', 'issued_at',
         'return_requested_at', 'return_reason', 'needs_review',
@@ -139,6 +152,7 @@ class Order extends Model
             'tax_rate_percent' => 'decimal:2',
             'total' => 'decimal:2',
             'prices_include_tax' => 'boolean',
+            'free_delivery_applied' => 'boolean',
             'needs_review' => 'boolean',
             'is_presentation' => 'boolean',
             'reservation_expires_at' => 'datetime',
@@ -165,6 +179,63 @@ class Order extends Model
     public function paymentAttempts(): HasMany
     {
         return $this->hasMany(PaymentAttempt::class)->latest();
+    }
+
+    public function paymentRecords(): HasMany
+    {
+        return $this->hasMany(OrderPaymentRecord::class)->latest('id');
+    }
+
+    public function deliveryZone(): BelongsTo
+    {
+        return $this->belongsTo(DeliveryZone::class);
+    }
+
+    /** Gross amount collected (ledger), minor units. */
+    public function collectedMinor(): int
+    {
+        return $this->ledgerMinor('collection');
+    }
+
+    /** Gross amount refunded (ledger), minor units. */
+    public function refundedMinor(): int
+    {
+        return $this->ledgerMinor('refund');
+    }
+
+    /** Net held for this order: collected − refunded, minor units. */
+    public function netCollectedMinor(): int
+    {
+        return $this->collectedMinor() - $this->refundedMinor();
+    }
+
+    /**
+     * Amount still due from the customer, minor units. A cancelled/expired
+     * order with nothing collected owes nothing; money held above the
+     * total is overpayment/refund-due, never a negative balance.
+     */
+    public function remainingMinor(): int
+    {
+        if (in_array($this->status, ['cancelled', 'expired'], true) && $this->netCollectedMinor() <= 0) {
+            return 0;
+        }
+
+        return max(0, Money::toMinor((string) $this->total) - $this->netCollectedMinor());
+    }
+
+    /** Amount held above the order total (to refund), minor units. */
+    public function overpaidMinor(): int
+    {
+        return max(0, $this->netCollectedMinor() - Money::toMinor((string) $this->total));
+    }
+
+    private function ledgerMinor(string $type): int
+    {
+        $records = $this->relationLoaded('paymentRecords')
+            ? $this->paymentRecords->where('type', $type)
+            : $this->paymentRecords()->where('type', $type)->get();
+
+        return $records->sum(fn (OrderPaymentRecord $r): int => Money::toMinor((string) $r->amount));
     }
 
     public function statusHistory(): HasMany

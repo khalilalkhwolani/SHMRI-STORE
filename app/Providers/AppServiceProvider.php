@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\AuditLog;
 use App\Models\Banner;
 use App\Models\Category;
+use App\Models\DeliveryZone;
 use App\Models\Inquiry;
 use App\Models\Order;
 use App\Models\Product;
@@ -16,6 +17,7 @@ use App\Models\User;
 use App\Policies\AuditLogPolicy;
 use App\Policies\BannerPolicy;
 use App\Policies\CategoryPolicy;
+use App\Policies\DeliveryZonePolicy;
 use App\Policies\InquiryPolicy;
 use App\Policies\OrderPolicy;
 use App\Policies\ProductImagePolicy;
@@ -51,6 +53,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(AuditLog::class, AuditLogPolicy::class);
         Gate::policy(StoreSetting::class, StoreSettingPolicy::class);
         Gate::policy(Order::class, OrderPolicy::class);
+        Gate::policy(DeliveryZone::class, DeliveryZonePolicy::class);
 
         $this->registerAuditHooks();
     }

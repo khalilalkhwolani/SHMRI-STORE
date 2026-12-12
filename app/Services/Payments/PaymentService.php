@@ -26,13 +26,11 @@ use Illuminate\Validation\ValidationException;
  */
 class PaymentService
 {
-    /** Attempt statuses that represent money actually received. */
-    private const RECEIVED_STATUSES = ['succeeded', 'partial', 'overpaid'];
-
     public function __construct(
         private readonly PaymentProviderRegistry $providers,
         private readonly OrderService $orders,
         private readonly AuditLogger $audit,
+        private readonly PaymentLedgerService $ledger,
     ) {}
 
     /**
@@ -105,21 +103,23 @@ class PaymentService
         }
 
         return DB::transaction(function () use ($provider, $reference, $amount, $succeeded): PaymentAttempt {
-            $attempt = PaymentAttempt::query()
+            // Consistent lock order everywhere: order row first, then the
+            // attempt row (initiate() and OrderService lock the same way),
+            // so concurrent initiate/callback/refund cannot deadlock.
+            $known = PaymentAttempt::query()
                 ->where('provider', $provider)
                 ->where('provider_reference', $reference)
-                ->lockForUpdate()
-                ->first();
-            if ($attempt === null) {
+                ->first(['id', 'order_id']);
+            if ($known === null) {
                 throw ValidationException::withMessages(['payment' => 'محاولة دفع غير معروفة.']);
             }
+            $order = Order::query()->lockForUpdate()->findOrFail($known->order_id);
+            $attempt = PaymentAttempt::query()->lockForUpdate()->findOrFail($known->id);
 
             // Duplicate callback: already processed, change nothing.
             if ($attempt->status !== 'pending') {
                 return $attempt;
             }
-
-            $order = Order::query()->lockForUpdate()->findOrFail($attempt->order_id);
             $amountMinor = Money::toMinor($amount);
 
             // Callback amount must equal the attempt amount; anything else
@@ -155,6 +155,10 @@ class PaymentService
             // flag for refund review, change nothing else.
             if ($remainingMinor <= 0) {
                 $attempt->update(['status' => 'duplicate', 'processed_at' => now()]);
+                // The duplicate money is held: book it so the excess is
+                // visible in the ledger and refundable through it.
+                $this->ledger->bookProviderCollection($order, $attempt);
+                $order->unsetRelation('paymentRecords');
                 $order->needs_review = true;
                 $order->review_reason = 'دفعة مكررة لطلب مدفوع بالكامل: مراجعة إدارية للاسترداد.';
                 $order->save();
@@ -168,6 +172,10 @@ class PaymentService
 
             if ($isLate) {
                 $attempt->update(['status' => 'late', 'processed_at' => now()]);
+                // Late money is held, never revives the order silently:
+                // book it for explicit refund or accept-with-re-reserve.
+                $this->ledger->bookProviderCollection($order, $attempt);
+                $order->unsetRelation('paymentRecords');
                 if (in_array($order->payment_status, ['unpaid', 'pending', 'failed'], true)) {
                     $this->orders->setPaymentStatus($order, 'paid_late_review', null, 'دفع وصل بعد انتهاء الحجز/إلغاء الطلب');
                 }
@@ -182,6 +190,8 @@ class PaymentService
             if ($amountMinor < $remainingMinor) {
                 // Partial payment: money received, remainder still due.
                 $attempt->update(['status' => 'partial', 'processed_at' => now()]);
+                $this->ledger->bookProviderCollection($order, $attempt);
+                $order->unsetRelation('paymentRecords');
                 if ($order->payment_status !== 'partially_paid') {
                     $this->orders->setPaymentStatus($order, 'partially_paid', null, 'استلام دفعة جزئية');
                 }
@@ -198,6 +208,8 @@ class PaymentService
 
             $overpaid = $amountMinor > $remainingMinor;
             $attempt->update(['status' => $overpaid ? 'overpaid' : 'succeeded', 'processed_at' => now()]);
+            $this->ledger->bookProviderCollection($order, $attempt);
+            $order->unsetRelation('paymentRecords');
             if ($order->payment_status !== 'paid') {
                 $this->orders->setPaymentStatus($order, 'paid', null, $overpaid ? 'نجاح الدفع مع زيادة' : 'نجاح الدفع');
             }
@@ -215,13 +227,15 @@ class PaymentService
         });
     }
 
-    /** Sum of money actually received for the order, in minor units. */
+    /**
+     * Net money held for the order from the collection ledger
+     * (collections − refunds), in minor units. Manual COD/bank
+     * collections and provider callbacks share this one balance.
+     */
     private function receivedMinor(Order $order): int
     {
-        return PaymentAttempt::query()
-            ->where('order_id', $order->id)
-            ->whereIn('status', self::RECEIVED_STATUSES)
-            ->pluck('amount')
-            ->sum(fn ($amount): int => Money::toMinor((string) $amount));
+        $order->unsetRelation('paymentRecords');
+
+        return $order->netCollectedMinor();
     }
 }

@@ -45,6 +45,8 @@ class CheckoutController
                 'deliveryFee' => $this->settings->get('delivery_fee'),
                 'zones' => $this->settings->shippingZones(),
                 'deliveryTimeText' => $this->settings->get('delivery_time_text'),
+                'freeDeliveryEnabled' => (bool) $this->settings->get('free_delivery_enabled', false),
+                'freeDeliveryThreshold' => $this->settings->get('free_delivery_threshold'),
             ],
             'paymentMethods' => $this->settings->paymentMethods(),
             'policyText' => $this->settings->get('checkout_policy_text'),

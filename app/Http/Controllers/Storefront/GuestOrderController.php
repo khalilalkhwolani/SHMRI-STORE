@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Services\GuestOrderAccess;
 use App\Services\OrderService;
 use App\Services\StoreSettings;
+use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -146,6 +147,12 @@ class GuestOrderController
             'taxRatePercent' => $order->tax_rate_percent !== null ? (string) $order->tax_rate_percent : null,
             'pricesIncludeTax' => $order->prices_include_tax,
             'total' => (string) $order->total,
+            'freeDeliveryApplied' => (bool) $order->free_delivery_applied,
+            'deliveryTimeText' => $order->delivery_time_snapshot,
+            // Server-computed from the collection ledger.
+            'collectedAmount' => Money::toDecimal($order->collectedMinor()),
+            'refundedAmount' => Money::toDecimal($order->refundedMinor()),
+            'remainingAmount' => Money::toDecimal($order->remainingMinor()),
             'currency' => $order->currency,
             'createdAt' => $order->created_at?->toIso8601String(),
             'canCancel' => $order->isCancellableByGuest(),

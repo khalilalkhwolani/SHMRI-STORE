@@ -107,3 +107,57 @@
   create-only for existing SKUs, including product images.
 - Product price, price-type, publish/unpublish, SKU and main-image changes
   are audit-logged with actor and before/after values.
+
+## Delivery zones, free delivery and collection ledger (2026-12-12, Implemented/Tested; not Activated)
+
+- Delivery zones, fees and announced durations are structured records
+  (`delivery_zones`, managed in Filament «مناطق التوصيل»), not JSON. The
+  legacy `shipping_zones` JSON setting was migrated row-for-row (name +
+  fee preserved; zones start not included in free delivery until the
+  merchant selects them). No zone/fee/duration value is invented.
+- A zone without a merchant-approved fee (`fee = NULL`), an inactive
+  zone, or an unknown zone is never offered and is rejected server-side
+  at checkout. Missing approved fee is never priced as zero/free. With
+  no zones configured, only an approved flat `delivery_fee` setting may
+  price delivery; if neither exists, delivery is unavailable. Pickup is
+  an independent option and always carries no delivery fee. Changing
+  the zone re-quotes totals server-side (`GET /checkout/quote`); the
+  client never computes money.
+- Free delivery (owner directive, configurable in store settings:
+  enable/disable + threshold, default enabled above 500.00 SAR):
+  **calculation basis = products subtotal before the delivery fee and
+  before tax** (engineering decision, changeable by the merchant).
+  The threshold is strict: a subtotal of exactly 500.00 does not
+  qualify, 500.01 does. Only zones the merchant marks
+  `free_delivery_included` qualify; other zones pay their fee at any
+  subtotal. The applied result is snapshotted on the order
+  (`free_delivery_applied`, zone, announced duration).
+- Delivery failure and refused receipt are explicit fulfilment states
+  (`delivery_failed`, `refused`). A failed attempt may be retried
+  without a second stock issue. On return to the warehouse
+  (`returned_to_warehouse`) sound units restock exactly once through
+  `InventoryService`, damaged units are documented (`return_damaged`)
+  and never restock automatically, and a second receipt is rejected
+  (no double restock). Collected money moves to `refund_pending`; an
+  unpaid cash-on-delivery order closes with nothing due.
+- Collection ledger (`order_payment_records`, append-only): every amount
+  collected (COD cash, admin-confirmed bank transfer, provider callback)
+  and every refund is a row with amount, method, reference, actor and
+  time. Remaining balance, collected and refunded totals are computed
+  server-side from the ledger and shown in the admin order page/list
+  and the guest order page. Partial collection leaves the remainder
+  due (`partially_paid`); overpayment settles and flags the excess for
+  refund review; a duplicate reference for the same order/type is
+  rejected so a repeated transfer notice is never booked twice; a
+  refund never exceeds the net amount held; a partial refund on a live
+  order re-opens the balance, on a closed order it moves toward
+  `refunded`. Late/duplicate provider money is booked as held money for
+  explicit refund or accept-with-re-reserve, never silently revived.
+  Lock order is consistent in every payment path: order row first, then
+  attempt/product rows in id order.
+- Cash on delivery and bank transfer are configurable in the panel but
+  are not production-active without merchant approval: in production
+  they cannot be enabled and no payment method is offered at all, in
+  addition to the existing sales/fake-provider production blocks. The
+  Fake Provider remains development/testing only and is never presented
+  as a real electronic payment method.

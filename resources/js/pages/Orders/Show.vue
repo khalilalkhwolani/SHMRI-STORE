@@ -15,6 +15,8 @@ const props = defineProps<{
         guestName: string; subtotal: string; shippingFee: string;
         taxAmount: string; taxRatePercent: string | null;
         pricesIncludeTax: boolean; total: string; currency: string;
+        freeDeliveryApplied: boolean; deliveryTimeText: string | null;
+        collectedAmount: string; refundedAmount: string; remainingAmount: string;
         canCancel: boolean; canRequestReturn: boolean;
         items: Array<{
             sku: string; name: string; unitLabel: string;
@@ -121,7 +123,12 @@ function submitReturn() {
                     </div>
                     <div>
                         <dt>رسوم التوصيل</dt>
-                        <dd class="numeric">{{ formatMoney(order.shippingFee) }} ر.س</dd>
+                        <dd v-if="order.freeDeliveryApplied" class="numeric"><strong>مجاني</strong></dd>
+                        <dd v-else class="numeric">{{ formatMoney(order.shippingFee) }} ر.س</dd>
+                    </div>
+                    <div v-if="order.deliveryTimeText">
+                        <dt>مدة التوصيل المعلنة</dt>
+                        <dd>{{ order.deliveryTimeText }}</dd>
                     </div>
                     <div>
                         <dt>الضريبة{{ order.taxRatePercent ? ` (${order.taxRatePercent}%)` : '' }}{{ order.pricesIncludeTax ? ' — مشمولة' : '' }}</dt>
@@ -130,6 +137,18 @@ function submitReturn() {
                     <div class="commerce-grand">
                         <dt>الإجمالي</dt>
                         <dd class="numeric">{{ formatMoney(order.total) }} ر.س</dd>
+                    </div>
+                    <div>
+                        <dt>المحصّل</dt>
+                        <dd class="numeric">{{ formatMoney(order.collectedAmount) }} ر.س</dd>
+                    </div>
+                    <div v-if="Number(order.refundedAmount) > 0">
+                        <dt>المسترد</dt>
+                        <dd class="numeric">{{ formatMoney(order.refundedAmount) }} ر.س</dd>
+                    </div>
+                    <div>
+                        <dt>الرصيد المتبقي</dt>
+                        <dd class="numeric"><strong>{{ formatMoney(order.remainingAmount) }} ر.س</strong></dd>
                     </div>
                 </dl>
             </div>

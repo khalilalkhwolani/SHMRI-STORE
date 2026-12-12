@@ -6,6 +6,8 @@ use App\Models\Order;
 use App\Models\OrderStatusHistory;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\Payments\PaymentLedgerService;
+use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -44,7 +46,9 @@ class OrderService
             $locked->status = 'cancelled';
             $locked->cancelled_at = now();
             $locked->cancellation_reason = $reason;
-            if (in_array($locked->payment_status, ['paid', 'partially_paid'], true)) {
+            $locked->unsetRelation('paymentRecords');
+            if ($locked->netCollectedMinor() > 0
+                && in_array($locked->payment_status, ['paid', 'partially_paid'], true)) {
                 $this->setPaymentStatus($locked, 'refund_pending', $actor, 'إلغاء طلب مدفوع كليًا/جزئيًا');
             }
             $locked->save();
@@ -238,34 +242,173 @@ class OrderService
         });
     }
 
-    public function markRefunded(Order $order, ?User $actor = null, bool $partial = false): Order
+    /**
+     * Record a refund in the collection ledger (full net amount held, or
+     * the given partial amount). Status/balance reconcile from the ledger.
+     */
+    public function markRefunded(Order $order, ?User $actor = null, bool $partial = false, ?string $amount = null, ?string $reference = null): Order
     {
-        return DB::transaction(function () use ($order, $actor, $partial): Order {
+        $net = $order->fresh()->netCollectedMinor();
+        if ($net <= 0) {
+            throw ValidationException::withMessages(['payment' => 'لا يوجد مبلغ محصّل قابل للاسترداد لهذا الطلب.']);
+        }
+        if ($partial && $amount === null) {
+            throw ValidationException::withMessages(['amount' => 'حدّد مبلغ الاسترداد الجزئي.']);
+        }
+        app(PaymentLedgerService::class)->recordRefund(
+            $order,
+            $amount ?? Money::toDecimal($net),
+            in_array($order->payment_method, PaymentLedgerService::MANUAL_METHODS, true)
+                ? (string) $order->payment_method : 'bank_transfer',
+            $reference,
+            $actor,
+            'استرداد يدوي موثق إداريًا',
+        );
+
+        return $order->fresh();
+    }
+
+    /**
+     * Confirm full manual payment (COD/bank transfer): books the whole
+     * remaining balance as a collection record with the actor.
+     */
+    public function markPaidManually(Order $order, ?User $actor = null, ?string $reference = null): Order
+    {
+        $fresh = $order->fresh();
+        if (in_array($fresh->status, ['cancelled', 'expired'], true)) {
+            throw ValidationException::withMessages(['payment' => 'لا يمكن تسجيل دفع لطلب ملغي/منتهٍ؛ عالجه كدفع متأخر للمراجعة.']);
+        }
+        $remaining = $fresh->remainingMinor();
+        if ($remaining <= 0) {
+            throw ValidationException::withMessages(['payment' => 'الطلب مدفوع بالكامل؛ لا يوجد رصيد متبقٍ للتحصيل.']);
+        }
+        app(PaymentLedgerService::class)->recordCollection(
+            $order,
+            Money::toDecimal($remaining),
+            in_array($fresh->payment_method, PaymentLedgerService::MANUAL_METHODS, true)
+                ? (string) $fresh->payment_method : 'cash',
+            $reference,
+            $actor,
+            'تأكيد دفع يدوي (استلام/تحويل) — تحصيل الرصيد المتبقي كاملًا',
+        );
+
+        return $order->fresh();
+    }
+
+    // ---- Delivery failure / refused receipt / return to warehouse ----
+
+    /** A delivery attempt failed; goods are still out. Retry or warehouse return follows. */
+    public function markDeliveryFailed(Order $order, ?User $actor = null, ?string $reason = null): Order
+    {
+        return $this->deliveryOutcome($order, 'delivery_failed', $actor, $reason);
+    }
+
+    /** Customer refused receipt; goods must come back to the warehouse. */
+    public function markRefused(Order $order, ?User $actor = null, ?string $reason = null): Order
+    {
+        return $this->deliveryOutcome($order, 'refused', $actor, $reason);
+    }
+
+    private function deliveryOutcome(Order $order, string $target, ?User $actor, ?string $reason): Order
+    {
+        return DB::transaction(function () use ($order, $target, $actor, $reason): Order {
             $locked = $this->lockOrder($order);
-            $target = $partial ? 'partially_refunded' : 'refunded';
-            $this->setPaymentStatus($locked, $target, $actor, 'استرداد يدوي موثق إداريًا');
-            $locked->needs_review = false;
-            $locked->review_reason = null;
-            if ($locked->return_status === 'received' && ! $partial) {
-                $locked->return_status = 'closed';
-            }
+            $this->assertTransition('fulfillment_status', $locked->fulfillment_status, $target, Order::FULFILLMENT_TRANSITIONS);
+            $from = $locked->fulfillment_status;
+            $locked->fulfillment_status = $target;
+            $locked->delivery_failure_reason = $reason !== null ? mb_substr($reason, 0, 190) : null;
             $locked->save();
-            $this->audit->log('order.refunded', $locked, null, ['payment_status' => $target], $actor);
+            $this->record($locked, 'fulfillment_status', $from, $target, $actor, $reason);
+            $this->audit->log('order.'.$target, $locked, ['fulfillment_status' => $from],
+                ['fulfillment_status' => $target, 'reason' => $reason], $actor);
 
             return $locked;
         });
     }
 
-    public function markPaidManually(Order $order, ?User $actor = null): Order
+    /** Retry delivery after a failed attempt. Stock was issued once at dispatch; no new issue. */
+    public function retryDelivery(Order $order, ?User $actor = null): Order
     {
         return DB::transaction(function () use ($order, $actor): Order {
             $locked = $this->lockOrder($order);
-            if (in_array($locked->status, ['cancelled', 'expired'], true)) {
-                throw ValidationException::withMessages(['payment' => 'لا يمكن تسجيل دفع لطلب ملغي/منتهٍ؛ عالجه كدفع متأخر للمراجعة.']);
-            }
-            $this->setPaymentStatus($locked, 'paid', $actor, 'تأكيد دفع يدوي (استلام/تحويل)');
+            $this->assertTransition('fulfillment_status', $locked->fulfillment_status, 'shipped', Order::FULFILLMENT_TRANSITIONS);
+            $from = $locked->fulfillment_status;
+            $locked->fulfillment_status = 'shipped';
+            $locked->delivery_failure_reason = null;
             $locked->save();
-            $this->audit->log('order.payment_confirmed', $locked, null, ['payment_status' => 'paid'], $actor);
+            $this->record($locked, 'fulfillment_status', $from, 'shipped', $actor, 'إعادة محاولة التوصيل');
+            $this->audit->log('order.delivery_retried', $locked, ['fulfillment_status' => $from],
+                ['fulfillment_status' => 'shipped'], $actor);
+
+            return $locked;
+        });
+    }
+
+    /**
+     * Goods are back in the warehouse after failed delivery / refused
+     * receipt: sound units restock exactly once through InventoryService,
+     * damaged units are documented and never restocked. The state guard
+     * makes a second receipt impossible (no double restock). Collected
+     * money moves to refund_pending; an unpaid COD order simply closes
+     * with nothing due.
+     *
+     * @param  array<int, int>  $damagedQuantities  product_id => damaged units
+     */
+    public function receiveBackToWarehouse(Order $order, ?User $actor = null, array $damagedQuantities = []): Order
+    {
+        return DB::transaction(function () use ($order, $actor, $damagedQuantities): Order {
+            $locked = $this->lockOrder($order);
+            $this->assertTransition('fulfillment_status', $locked->fulfillment_status, 'returned_to_warehouse', Order::FULFILLMENT_TRANSITIONS);
+            if ($locked->issued_at === null) {
+                throw ValidationException::withMessages(['stock' => 'بضاعة هذا الطلب لم تخرج أصلًا؛ لا عودة للمستودع.']);
+            }
+            $products = $this->lockedProductsFor($locked);
+            foreach ($damagedQuantities as $productId => $damaged) {
+                if (! isset($products[(int) $productId]) || ! is_int($damaged)
+                    || $damaged < 0 || $damaged > $this->itemQuantity($locked, (int) $productId)) {
+                    throw ValidationException::withMessages([
+                        'return' => 'كمية التالف لمنتج ما تتجاوز كمية الطلب أو المنتج غير موجود في الطلب.',
+                    ]);
+                }
+            }
+            $damagedTotal = 0;
+            foreach ($products as $productId => $product) {
+                $quantity = $this->itemQuantity($locked, $productId);
+                $damaged = (int) ($damagedQuantities[$productId] ?? 0);
+                $damagedTotal += $damaged;
+                if ($quantity - $damaged > 0) {
+                    $this->inventory->returnForOrder($product, $quantity - $damaged, $locked, $actor?->id);
+                }
+                if ($damaged > 0) {
+                    $this->inventory->recordDamagedReturn($product, $damaged, $locked, $actor?->id);
+                }
+            }
+            $from = $locked->fulfillment_status;
+            $locked->fulfillment_status = 'returned_to_warehouse';
+            $locked->reservation_status = 'returned';
+            if (in_array($locked->status, ['pending', 'confirmed'], true)) {
+                $fromStatus = $locked->status;
+                $locked->status = 'cancelled';
+                $locked->cancelled_at = now();
+                $locked->cancellation_reason = $from === 'refused'
+                    ? 'رفض العميل الاستلام وعادت البضاعة للمستودع.'
+                    : 'فشل التوصيل وعادت البضاعة للمستودع.';
+                $this->record($locked, 'status', $fromStatus, 'cancelled', $actor, $locked->cancellation_reason);
+            }
+            $locked->unsetRelation('paymentRecords');
+            if ($locked->netCollectedMinor() > 0
+                && in_array($locked->payment_status, ['paid', 'partially_paid'], true)) {
+                $this->setPaymentStatus($locked, 'refund_pending', $actor, 'عودة البضاعة للمستودع مع مبلغ محصّل');
+            }
+            $locked->save();
+            $note = $damagedTotal > 0
+                ? 'عودة للمستودع: السليم عاد للمخزون، والتالف ('.$damagedTotal.') موثق ولا يعود للقابل للبيع'
+                : 'عودة البضاعة للمستودع وإعادتها للمخزون';
+            $this->record($locked, 'fulfillment_status', $from, 'returned_to_warehouse', $actor, $note);
+            $this->audit->log('order.returned_to_warehouse', $locked, ['fulfillment_status' => $from], [
+                'fulfillment_status' => 'returned_to_warehouse',
+                'damaged_quantities' => $damagedQuantities,
+            ], $actor);
 
             return $locked;
         });
@@ -307,7 +450,13 @@ class OrderService
             $locked->reservation_expires_at = null;
             $locked->needs_review = false;
             $locked->review_reason = null;
-            $this->setPaymentStatus($locked, 'paid', $actor, 'قبول إداري لدفع متأخر مع إعادة حجز');
+            $locked->unsetRelation('paymentRecords');
+            $this->setPaymentStatus(
+                $locked,
+                $locked->netCollectedMinor() >= Money::toMinor((string) $locked->total) ? 'paid' : 'partially_paid',
+                $actor,
+                'قبول إداري لدفع متأخر مع إعادة حجز',
+            );
             $locked->save();
             $this->record($locked, 'status', $fromStatus, 'confirmed', $actor, 'قبول دفع متأخر وإعادة حجز');
             $this->audit->log('order.late_payment_accepted', $locked, ['status' => $fromStatus], ['status' => 'confirmed'], $actor);

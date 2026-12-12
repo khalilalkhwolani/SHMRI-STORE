@@ -1,0 +1,88 @@
+<?php
+
+namespace App\Filament\Resources\DeliveryZones;
+
+use App\Filament\Resources\DeliveryZones\Pages\CreateDeliveryZone;
+use App\Filament\Resources\DeliveryZones\Pages\EditDeliveryZone;
+use App\Filament\Resources\DeliveryZones\Pages\ListDeliveryZones;
+use App\Models\DeliveryZone;
+use BackedEnum;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Resources\Resource;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
+use UnitEnum;
+
+/**
+ * Delivery zones/fees/durations as structured records (no JSON).
+ * A zone without an approved fee stays unselectable at checkout:
+ * missing fee is never presented or charged as free delivery.
+ */
+class DeliveryZoneResource extends Resource
+{
+    protected static ?string $model = DeliveryZone::class;
+
+    protected static ?string $navigationLabel = 'مناطق التوصيل';
+
+    protected static ?string $modelLabel = 'منطقة توصيل';
+
+    protected static ?string $pluralModelLabel = 'مناطق التوصيل';
+
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-truck';
+
+    protected static ?int $navigationSort = 3;
+
+    protected static string|UnitEnum|null $navigationGroup = 'العمليات';
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema->components([
+            TextInput::make('name')->label('اسم المنطقة')->required()->maxLength(120)
+                ->unique(ignoreRecord: true)
+                ->helperText('اسم المنطقة كما يراه العميل عند إتمام الشراء.'),
+            TextInput::make('fee')->label('رسم التوصيل المعتمد (ر.س)')->numeric()->minValue(0)
+                ->helperText('اتركه فارغًا حتى اعتماد رسم حقيقي من المؤسسة؛ المنطقة دون رسم معتمد لا تظهر للعميل ولا تُحسب مجانية.'),
+            TextInput::make('delivery_time_text')->label('مدة التوصيل المعلنة')->maxLength(190)
+                ->helperText('تُعرض للعميل قبل تأكيد الطلب متى أُدخلت (مثال الشكل: ٢–٤ أيام عمل). لا تُدخل مدة غير معتمدة.'),
+            Toggle::make('free_delivery_included')->label('مشمولة في التوصيل المجاني')
+                ->helperText('عند تفعيل التوصيل المجاني في إعدادات المتجر وتجاوز مجموع المنتجات الحد، يصبح توصيل هذه المنطقة مجانيًا.'),
+            Toggle::make('is_active')->label('نشطة')->default(true)
+                ->helperText('المنطقة غير النشطة لا تظهر للعميل ولا يمكن اختيارها.'),
+            TextInput::make('sort_order')->label('ترتيب العرض')->numeric()->minValue(0)->default(0),
+        ])->columns(2);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table->columns([
+            TextColumn::make('name')->label('المنطقة')->searchable()->sortable(),
+            TextColumn::make('fee')->label('رسم التوصيل')->money('SAR')
+                ->placeholder('لا رسم معتمد — غير متاحة للعميل'),
+            TextColumn::make('delivery_time_text')->label('مدة التوصيل')->placeholder('—'),
+            IconColumn::make('free_delivery_included')->label('توصيل مجاني')->boolean(),
+            IconColumn::make('is_active')->label('نشطة')->boolean(),
+            TextColumn::make('sort_order')->label('الترتيب')->sortable(),
+        ])->recordActions([
+            EditAction::make()->label('تعديل'),
+            DeleteAction::make()->label('حذف'),
+        ])->toolbarActions([
+            BulkActionGroup::make([DeleteBulkAction::make()->label('حذف المحدد')]),
+        ])->defaultSort('sort_order');
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ListDeliveryZones::route('/'),
+            'create' => CreateDeliveryZone::route('/create'),
+            'edit' => EditDeliveryZone::route('/{record}/edit'),
+        ];
+    }
+}

@@ -292,3 +292,46 @@ scheduled in the foundation-gaps phase). Full record:
   Activated; `shmri_verify` display database still needs migrations
   `..._000015` + `..._000016` applied by the coordinator before serving the
   new code against it.
+
+## Shipping/delivery + payment/collection (2026-12-12, Implemented/Tested; Activated = nothing)
+- Phase 5: delivery zones/fees/durations are structured records
+  (`delivery_zones` + Filament «مناطق التوصيل», owner/admin only),
+  replacing the `shipping_zones` JSON setting; migration `..._000017`
+  migrates existing JSON row-for-row and backfills the payment ledger.
+  A zone without an approved fee (or inactive/unknown) is never offered
+  and is rejected server-side — missing fee is never zero/free; with no
+  zones only an approved flat `delivery_fee` prices delivery; pickup
+  stays independent and fee-free. Zone change re-quotes server-side;
+  quote reports `shipping_fee = null`/`shipping_available = false`
+  instead of a silent zero while no valid zone is chosen.
+- Free delivery: configurable enable + threshold (default on, 500.00
+  SAR), strict boundary (500.00 pays, 500.01 free), only zones marked
+  `free_delivery_included`; documented basis = products subtotal before
+  delivery fee and tax (docs/BUSINESS-RULES.md). Result snapshotted on
+  the order. Checkout/order pages disclose fee/free/duration.
+- Delivery failure/refused receipt are explicit states with retry
+  (no second stock issue) and warehouse return restocking sound units
+  exactly once via `InventoryService` (damaged documented, never
+  restocked; second receipt rejected). Collected money →
+  `refund_pending`; unpaid COD closes with nothing due.
+- Phase 6: append-only collection/refund ledger
+  (`order_payment_records`: amount/method/reference/actor/time) booked
+  by `PaymentLedgerService` for manual COD/bank collections, refunds
+  and provider callbacks (incl. late/duplicate held money). Remaining
+  balance computed server-side from the ledger, shown in admin
+  order list/detail + ledger relation manager and guest order page.
+  Partial/exact/overpaid/duplicate-reference/excess-refund reconciled
+  explicitly; `markPaidManually` books only the remaining balance,
+  refunds support partial amounts. Callback lock order fixed to
+  order-row-first everywhere. COD/bank transfer cannot be enabled or
+  offered in production without merchant approval (in addition to
+  sales/fake production blocks); no real gateway, Fake Provider stays
+  dev/test only.
+- Verified locally: Pest full suite 126 passed / 1552 assertions
+  (19 new stage-5/6 tests incl. boundary values and a throwaway-DB
+  migration/backfill test), `npm run typecheck`, `npm run build`
+  (610 modules), Playwright 9/9 with `E2E_SALES=1` against isolated
+  `shmri_e2e` (migrated + `shmri:e2e-seed`, delivery+COD journey
+  included), Pint clean on changed files. Coordinator must apply
+  migration `..._000017` to display/production-like databases before
+  serving this code; production sales/payment remain not Activated.

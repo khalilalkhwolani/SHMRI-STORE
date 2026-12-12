@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\AuditLog;
+use App\Models\DeliveryZone;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\PaymentAttempt;
@@ -211,11 +212,11 @@ it('checkout validates Saudi mobile, policy consent and delivery address', funct
 it('shipping zones and tax are disclosed from configuration only', function (): void {
     enableSales([
         'delivery_enabled' => true,
-        'shipping_zones' => json_encode([['name' => 'منطقة تجريبية', 'fee' => '25.00']]),
         'tax_enabled' => true,
         'tax_rate_percent' => '15.00',
         'prices_include_tax' => false,
     ]);
+    DeliveryZone::query()->create(['name' => 'منطقة تجريبية', 'fee' => '25.00', 'is_active' => true]);
     $product = purchasable(['price' => '200.00']);
     $session = sessionWithCart($product, 1);
 

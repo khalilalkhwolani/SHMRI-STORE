@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\DeliveryZone;
 use App\Models\Order;
 use App\Models\Product;
 use App\Notifications\NewOrderAdminNotification;
@@ -32,20 +33,35 @@ class CheckoutService
 
     /**
      * Quote from server data only, disclosing shipping/tax before confirm.
+     * `shipping_fee` is null (and `shipping_available` false) while a
+     * delivery zone still has to be chosen or has no approved fee: the
+     * page must ask for a zone instead of showing a silent zero.
+     * Changing the zone re-quotes server-side; the client never computes.
      *
-     * @return array{subtotal: string, shipping_fee: string, tax_amount: string, tax_rate_percent: ?string, prices_include_tax: bool, tax_enabled: bool, total: string}
+     * @return array{subtotal: string, shipping_fee: ?string, shipping_available: bool, free_delivery: bool, delivery_time_text: ?string, tax_amount: string, tax_rate_percent: ?string, prices_include_tax: bool, tax_enabled: bool, total: string}
      */
     public function quote(Session $session, string $fulfillmentMethod, ?string $shippingZone): array
     {
         $detailed = $this->cart->detailed($session);
         $subtotalMinor = Money::toMinor($detailed['subtotal']);
-        $shippingMinor = $this->shippingFeeMinor($fulfillmentMethod, $shippingZone);
+        try {
+            $shipping = $this->resolveShipping($fulfillmentMethod, $shippingZone, $subtotalMinor);
+            $shippingMinor = $shipping['fee_minor'];
+            $available = true;
+        } catch (ValidationException) {
+            $shipping = ['fee_minor' => 0, 'free_delivery' => false, 'delivery_time_text' => null];
+            $shippingMinor = 0;
+            $available = false;
+        }
         [$taxMinor, $rate, $includeTax, $taxEnabled] = $this->taxMinor($subtotalMinor);
         $totalMinor = $subtotalMinor + $shippingMinor + ($includeTax ? 0 : $taxMinor);
 
         return [
             'subtotal' => Money::toDecimal($subtotalMinor),
-            'shipping_fee' => Money::toDecimal($shippingMinor),
+            'shipping_fee' => $available ? Money::toDecimal($shippingMinor) : null,
+            'shipping_available' => $available,
+            'free_delivery' => $available && $shipping['free_delivery'],
+            'delivery_time_text' => $shipping['delivery_time_text'],
             'tax_amount' => Money::toDecimal($taxMinor),
             'tax_rate_percent' => $rate,
             'prices_include_tax' => $includeTax,
@@ -115,7 +131,9 @@ class CheckoutService
             $approvedPriceMinor[(int) $line['product_id']] = Money::toMinor($line['unit_price']);
         }
         $approvedSubtotalMinor = Money::toMinor($detailed['subtotal']);
-        $approvedShippingMinor = $this->shippingFeeMinor($data['fulfillment_method'], $data['shipping_zone'] ?? null);
+        $approvedShippingMinor = $this->resolveShipping(
+            $data['fulfillment_method'], $data['shipping_zone'] ?? null, $approvedSubtotalMinor
+        )['fee_minor'];
         [$approvedTaxMinor, , $approvedIncludeTax] = $this->taxMinor($approvedSubtotalMinor);
         $approvedTotalMinor = $approvedSubtotalMinor + $approvedShippingMinor
             + ($approvedIncludeTax ? 0 : $approvedTaxMinor);
@@ -153,7 +171,8 @@ class CheckoutService
                     $subtotalMinor += Money::toMinor((string) $product->price) * (int) $item['quantity'];
                 }
 
-                $shippingMinor = $this->shippingFeeMinor($data['fulfillment_method'], $data['shipping_zone'] ?? null);
+                $shipping = $this->resolveShipping($data['fulfillment_method'], $data['shipping_zone'] ?? null, $subtotalMinor);
+                $shippingMinor = $shipping['fee_minor'];
                 [$taxMinor, $rate, $includeTax] = $this->taxMinor($subtotalMinor);
                 $totalMinor = $subtotalMinor + $shippingMinor + ($includeTax ? 0 : $taxMinor);
                 // Re-validate the approved total (prices + shipping + tax)
@@ -173,7 +192,8 @@ class CheckoutService
                     'guest_address' => $data['guest_address'] ?? null,
                     'guest_notes' => $data['guest_notes'] ?? null,
                     'fulfillment_method' => $data['fulfillment_method'],
-                    'shipping_zone' => $data['shipping_zone'] ?? null,
+                    'shipping_zone' => $shipping['zone_name'],
+                    'delivery_zone_id' => $shipping['zone_id'],
                     'status' => 'pending',
                     'payment_status' => 'unpaid',
                     'fulfillment_status' => 'unfulfilled',
@@ -183,6 +203,8 @@ class CheckoutService
                     'currency' => (string) $this->settings->get('currency', 'SAR'),
                     'subtotal' => Money::toDecimal($subtotalMinor),
                     'shipping_fee' => Money::toDecimal($shippingMinor),
+                    'free_delivery_applied' => $shipping['free_delivery'],
+                    'delivery_time_snapshot' => $shipping['delivery_time_text'],
                     'tax_amount' => Money::toDecimal($taxMinor),
                     'tax_rate_percent' => $rate,
                     'prices_include_tax' => $includeTax,
@@ -330,30 +352,76 @@ class CheckoutService
         if ($method === 'pickup' && ! (bool) $this->settings->get('pickup_enabled', false)) {
             throw ValidationException::withMessages(['fulfillment_method' => 'الاستلام من المتجر غير مفعّل حاليًا.']);
         }
-        if ($method === 'delivery') {
-            if (! (bool) $this->settings->get('delivery_enabled', false)) {
-                throw ValidationException::withMessages(['fulfillment_method' => 'التوصيل غير مفعّل حاليًا.']);
-            }
-            $zones = $this->settings->shippingZones();
-            if ($zones !== [] && ! in_array($zone, array_column($zones, 'name'), true)) {
-                throw ValidationException::withMessages(['shipping_zone' => 'اختر منطقة توصيل صالحة.']);
-            }
+        if ($method === 'delivery' && ! (bool) $this->settings->get('delivery_enabled', false)) {
+            throw ValidationException::withMessages(['fulfillment_method' => 'التوصيل غير مفعّل حاليًا.']);
         }
+        // Zone/fee validity is enforced by resolveShipping() below.
     }
 
-    private function shippingFeeMinor(string $method, ?string $zone): int
+    /**
+     * Resolve the delivery fee server-side. Rules (docs/BUSINESS-RULES.md):
+     * - Pickup is always free of delivery fees.
+     * - Delivery needs a selectable zone (active + merchant-approved fee)
+     *   whenever zones are configured; a zone without an approved fee, an
+     *   inactive zone, or an unknown zone is rejected — never priced 0.
+     * - With no zones configured, only an approved flat `delivery_fee`
+     *   setting may price delivery; if neither exists, delivery is
+     *   unavailable rather than silently free.
+     * - Free delivery: enabled in settings AND products subtotal strictly
+     *   above the threshold (500.00 exactly does not qualify) AND the zone
+     *   is marked included. Basis = products subtotal before delivery fee
+     *   and before tax.
+     *
+     * @return array{fee_minor: int, free_delivery: bool, zone_id: ?int, zone_name: ?string, delivery_time_text: ?string}
+     */
+    private function resolveShipping(string $method, ?string $zoneName, int $subtotalMinor): array
     {
         if ($method !== 'delivery') {
-            return 0;
+            return ['fee_minor' => 0, 'free_delivery' => false, 'zone_id' => null,
+                'zone_name' => null, 'delivery_time_text' => null];
         }
-        foreach ($this->settings->shippingZones() as $configured) {
-            if ($configured['name'] === $zone) {
-                return Money::toMinor($configured['fee']);
-            }
+        if (! (bool) $this->settings->get('delivery_enabled', false)) {
+            throw ValidationException::withMessages(['fulfillment_method' => 'التوصيل غير مفعّل حاليًا.']);
         }
-        $fee = $this->settings->get('delivery_fee');
 
-        return $fee === null ? 0 : Money::toMinor((string) $fee);
+        $freeEnabled = (bool) $this->settings->get('free_delivery_enabled', false);
+        $threshold = $this->settings->get('free_delivery_threshold');
+        $aboveThreshold = $freeEnabled && $threshold !== null && $threshold !== ''
+            && $subtotalMinor > Money::toMinor((string) $threshold);
+
+        if ($this->settings->hasActiveDeliveryZones()) {
+            $zone = $zoneName === null || trim($zoneName) === '' ? null
+                : DeliveryZone::query()->where('name', $zoneName)->first();
+            if ($zone === null || ! $zone->is_active || $zone->fee === null) {
+                throw ValidationException::withMessages([
+                    'shipping_zone' => 'اختر منطقة توصيل ذات رسم معتمد؛ المنطقة دون رسم معتمد غير متاحة للتوصيل.',
+                ]);
+            }
+            $free = $aboveThreshold && (bool) $zone->free_delivery_included;
+
+            return [
+                'fee_minor' => $free ? 0 : Money::toMinor((string) $zone->fee),
+                'free_delivery' => $free,
+                'zone_id' => $zone->id,
+                'zone_name' => $zone->name,
+                'delivery_time_text' => $zone->delivery_time_text ?? $this->settings->get('delivery_time_text'),
+            ];
+        }
+
+        $flatFee = $this->settings->get('delivery_fee');
+        if ($flatFee === null || $flatFee === '') {
+            throw ValidationException::withMessages([
+                'shipping_zone' => 'التوصيل غير متاح حاليًا: لا توجد منطقة توصيل أو رسم توصيل معتمد.',
+            ]);
+        }
+
+        return [
+            'fee_minor' => $aboveThreshold ? 0 : Money::toMinor((string) $flatFee),
+            'free_delivery' => $aboveThreshold,
+            'zone_id' => null,
+            'zone_name' => null,
+            'delivery_time_text' => $this->settings->get('delivery_time_text'),
+        ];
     }
 
     /**

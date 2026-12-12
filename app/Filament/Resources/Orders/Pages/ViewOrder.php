@@ -4,10 +4,14 @@ namespace App\Filament\Resources\Orders\Pages;
 
 use App\Filament\Resources\Orders\OrderResource;
 use App\Models\Order;
+use App\Models\OrderPaymentRecord;
 use App\Services\AuditLogger;
 use App\Services\GuestOrderAccess;
 use App\Services\OrderService;
+use App\Services\Payments\PaymentLedgerService;
+use App\Support\Money;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -63,10 +67,70 @@ class ViewOrder extends ViewRecord
                 ->authorize($manage)->requiresConfirmation()
                 ->action(fn (Order $record) => $this->run(fn () => app(OrderService::class)->deliver($record, auth()->user()))),
 
+            Action::make('deliveryFailed')->label('تسجيل فشل التوصيل')->color('warning')
+                ->visible(fn (Order $record) => $record->fulfillment_status === 'shipped')
+                ->authorize($manage)
+                ->schema([Textarea::make('reason')->label('سبب فشل التوصيل')->maxLength(190)])
+                ->action(fn (Order $record, array $data) => $this->run(
+                    fn () => app(OrderService::class)->markDeliveryFailed($record, auth()->user(), $data['reason'] ?? null)
+                )),
+
+            Action::make('refused')->label('تسجيل رفض الاستلام')->color('danger')
+                ->visible(fn (Order $record) => $record->fulfillment_status === 'shipped')
+                ->authorize($manage)
+                ->schema([Textarea::make('reason')->label('سبب الرفض')->maxLength(190)])
+                ->action(fn (Order $record, array $data) => $this->run(
+                    fn () => app(OrderService::class)->markRefused($record, auth()->user(), $data['reason'] ?? null)
+                )),
+
+            Action::make('retryDelivery')->label('إعادة محاولة التوصيل')
+                ->visible(fn (Order $record) => $record->fulfillment_status === 'delivery_failed')
+                ->authorize($manage)->requiresConfirmation()
+                ->modalDescription('تخرج البضاعة مجددًا دون صرف مخزون جديد (صُرفت مرة واحدة عند الخروج الأول).')
+                ->action(fn (Order $record) => $this->run(fn () => app(OrderService::class)->retryDelivery($record, auth()->user()))),
+
+            Action::make('receiveBack')->label('استلام العودة للمستودع')->color('success')
+                ->visible(fn (Order $record) => in_array($record->fulfillment_status, ['delivery_failed', 'refused'], true))
+                ->authorize($manage)
+                ->modalDescription('السليم فقط يعود للمخزون القابل للبيع مرة واحدة؛ التالف يُوثَّق ولا يعود تلقائيًا. أي مبلغ محصّل ينتقل لانتظار الاسترداد.')
+                ->schema(fn (Order $record): array => $record->items->map(
+                    fn ($item) => TextInput::make('damaged_'.$item->product_id)
+                        ->label('تالف: '.$item->name.' (من '.$item->quantity.')')
+                        ->numeric()->integer()->minValue(0)->maxValue((int) $item->quantity)->default(0)
+                )->all())
+                ->action(fn (Order $record, array $data) => $this->run(fn () => app(OrderService::class)->receiveBackToWarehouse(
+                    $record,
+                    auth()->user(),
+                    collect($data)
+                        ->filter(fn ($value, $key) => str_starts_with((string) $key, 'damaged_'))
+                        ->mapWithKeys(fn ($value, $key) => [(int) str_replace('damaged_', '', (string) $key) => (int) $value])
+                        ->filter(fn (int $value) => $value > 0)
+                        ->all(),
+                ))),
+
             Action::make('completePickup')->label('إكمال الاستلام')->color('success')
                 ->visible(fn (Order $record) => $record->fulfillment_status === 'picked_up' && $record->status === 'confirmed')
                 ->authorize($manage)->requiresConfirmation()
                 ->action(fn (Order $record) => $this->run(fn () => app(OrderService::class)->completePickup($record, auth()->user()))),
+
+            Action::make('recordCollection')->label('تسجيل تحصيل')->color('success')
+                ->visible(fn (Order $record) => $record->remainingMinor() > 0
+                    && ! in_array($record->status, ['cancelled', 'expired'], true))
+                ->authorize($manage)
+                ->modalDescription(fn (Order $record) => 'الرصيد المتبقي: '.Money::toDecimal($record->remainingMinor()).' ر.س. سجّل فقط مبلغًا استلمته فعليًا (نقد الاستلام أو تحويل مؤكد).')
+                ->schema([
+                    TextInput::make('amount')->label('المبلغ المحصّل (ر.س)')->numeric()->minValue(0.01)->required(),
+                    Select::make('method')->label('طريقة التحصيل')->required()
+                        ->options(array_intersect_key(OrderPaymentRecord::METHOD_LABELS, array_flip(PaymentLedgerService::MANUAL_METHODS)))
+                        ->default('cash_on_delivery'),
+                    TextInput::make('reference')->label('المرجع (رقم إشعار التحويل مثلًا)')->maxLength(120)
+                        ->helperText('مرجع مكرر لنفس الطلب يُرفض حتى لا يُسجَّل المبلغ مرتين.'),
+                    TextInput::make('note')->label('ملاحظة')->maxLength(190),
+                ])
+                ->action(fn (Order $record, array $data) => $this->run(fn () => app(PaymentLedgerService::class)->recordCollection(
+                    $record, (string) $data['amount'], $data['method'],
+                    $data['reference'] ?? null, auth()->user(), $data['note'] ?? null,
+                ))),
 
             Action::make('markPaid')->label('تأكيد دفع يدوي')
                 ->visible(fn (Order $record) => in_array($record->payment_status, ['unpaid', 'pending', 'failed', 'partially_paid'], true)
@@ -82,10 +146,19 @@ class ViewOrder extends ViewRecord
                 ->action(fn (Order $record) => $this->run(fn () => app(OrderService::class)->acceptLatePayment($record, auth()->user()))),
 
             Action::make('markRefunded')->label('تسجيل استرداد')->color('danger')
-                ->visible(fn (Order $record) => in_array($record->payment_status, ['refund_pending', 'paid_late_review', 'paid', 'partially_refunded'], true))
-                ->authorize($manage)->requiresConfirmation()
-                ->modalDescription('سجّل هذا فقط بعد تنفيذ الاسترداد فعليًا للعميل بنفس وسيلة الدفع ما لم يتفق على غير ذلك.')
-                ->action(fn (Order $record) => $this->run(fn () => app(OrderService::class)->markRefunded($record, auth()->user()))),
+                ->visible(fn (Order $record) => $record->netCollectedMinor() > 0)
+                ->authorize($manage)
+                ->modalDescription(fn (Order $record) => 'صافي المحصّل القابل للاسترداد: '.Money::toDecimal($record->netCollectedMinor()).' ر.س. سجّل فقط بعد تنفيذ الاسترداد فعليًا للعميل؛ اترك المبلغ فارغًا لاسترداد الصافي كاملًا.')
+                ->schema([
+                    TextInput::make('amount')->label('مبلغ الاسترداد (ر.س) — فارغ = الكل')->numeric()->minValue(0.01),
+                    TextInput::make('reference')->label('مرجع الاسترداد')->maxLength(120),
+                ])
+                ->action(fn (Order $record, array $data) => $this->run(fn () => app(OrderService::class)->markRefunded(
+                    $record, auth()->user(),
+                    partial: ! empty($data['amount']),
+                    amount: ! empty($data['amount']) ? (string) $data['amount'] : null,
+                    reference: $data['reference'] ?? null,
+                ))),
 
             Action::make('approveReturn')->label('اعتماد الاسترجاع')
                 ->visible(fn (Order $record) => $record->return_status === 'requested')
