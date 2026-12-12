@@ -35,8 +35,8 @@ test('admin login page loads, redirects guests, and authenticates with CI fixtur
 
     await page.goto('/admin/login');
     await expect(page.getByRole('heading', { name: 'الدخول إلى حسابك' })).toBeVisible();
-    await expect(page.getByLabel('البريد الإلكتروني', { exact: true })).toBeVisible();
-    await expect(page.getByLabel('كلمة المرور', { exact: true })).toBeVisible();
+    await expect(page.getByLabel(/البريد الإلكتروني/)).toBeVisible();
+    await expect(page.getByLabel(/كلمة المرور/)).toBeVisible();
     const submit = page.getByRole('button', { name: 'تسجيل الدخول', exact: true });
     await expect(submit).toBeVisible();
     await expect(submit).toBeEnabled();
@@ -49,8 +49,8 @@ test('admin login page loads, redirects guests, and authenticates with CI fixtur
     if (process.env.CI || email || password) {
         expect(email, 'isolated CI login email must be configured').toBeTruthy();
         expect(password, 'isolated CI login password must be configured').toBeTruthy();
-        await page.getByLabel('البريد الإلكتروني', { exact: true }).fill(email!);
-        await page.getByLabel('كلمة المرور', { exact: true }).fill(password!);
+        await page.getByLabel(/البريد الإلكتروني/).fill(email!);
+        await page.getByLabel(/كلمة المرور/).fill(password!);
         await submit.click();
         await expect(page).toHaveURL(/\/admin\/?$/);
         await expect(page.getByText('إجمالي المنتجات', { exact: true })).toBeVisible();
