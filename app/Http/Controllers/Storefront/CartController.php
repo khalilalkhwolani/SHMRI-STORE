@@ -35,9 +35,13 @@ class CartController
         $data = $request->validate([
             'product_id' => ['required', 'integer'],
             'quantity' => ['nullable', 'integer', 'min:1'],
+            'sale_unit_id' => ['nullable', 'integer'],
         ]);
         $product = Product::query()->published()->findOrFail($data['product_id']);
-        $this->cart->add($request->session(), $product, (int) ($data['quantity'] ?? 1));
+        $this->cart->add(
+            $request->session(), $product, (int) ($data['quantity'] ?? 1),
+            isset($data['sale_unit_id']) ? (int) $data['sale_unit_id'] : null,
+        );
 
         return back()->with('success', 'أُضيف المنتج إلى السلة.');
     }
@@ -47,8 +51,14 @@ class CartController
         if (! $this->settings->salesEnabled()) {
             return back()->with('error', 'الشراء المباشر غير مفعّل حاليًا؛ المتجر في وضع الكتالوج والاستفسار. أرسل استفسارك من صفحة المنتج.');
         }
-        $data = $request->validate(['quantity' => ['required', 'integer', 'min:0']]);
-        $this->cart->update($request->session(), $productId, (int) $data['quantity']);
+        $data = $request->validate([
+            'quantity' => ['required', 'integer', 'min:0'],
+            'sale_unit_id' => ['nullable', 'integer'],
+        ]);
+        $this->cart->update(
+            $request->session(), $productId, (int) $data['quantity'],
+            isset($data['sale_unit_id']) ? (int) $data['sale_unit_id'] : null,
+        );
 
         return back()->with('success', 'حُدّثت السلة.');
     }
@@ -58,9 +68,32 @@ class CartController
         if (! $this->settings->salesEnabled()) {
             return back()->with('error', 'الشراء المباشر غير مفعّل حاليًا؛ المتجر في وضع الكتالوج والاستفسار. أرسل استفسارك من صفحة المنتج.');
         }
-        $this->cart->remove($request->session(), $productId);
+        $data = $request->validate(['sale_unit_id' => ['nullable', 'integer']]);
+        $this->cart->remove(
+            $request->session(), $productId,
+            isset($data['sale_unit_id']) ? (int) $data['sale_unit_id'] : null,
+        );
 
         return back()->with('success', 'حُذف المنتج من السلة.');
+    }
+
+    public function changeUnit(Request $request): RedirectResponse
+    {
+        if (! $this->settings->salesEnabled()) {
+            return back()->with('error', 'الشراء المباشر غير مفعّل حاليًا؛ المتجر في وضع الكتالوج والاستفسار. أرسل استفسارك من صفحة المنتج.');
+        }
+        $data = $request->validate([
+            'product_id' => ['required', 'integer'],
+            'from_sale_unit_id' => ['nullable', 'integer'],
+            'to_sale_unit_id' => ['required', 'integer'],
+        ]);
+        $this->cart->changeUnit(
+            $request->session(), (int) $data['product_id'],
+            isset($data['from_sale_unit_id']) ? (int) $data['from_sale_unit_id'] : null,
+            (int) $data['to_sale_unit_id'],
+        );
+
+        return back()->with('success', 'حُدّثت وحدة البيع في السلة.');
     }
 
     public function clear(Request $request): RedirectResponse

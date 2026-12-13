@@ -36,6 +36,7 @@ Route::post('/cart', [CartController::class, 'store'])->middleware('throttle:30,
     ->name('cart.store');
 Route::patch('/cart/{productId}', [CartController::class, 'update'])->whereNumber('productId')->name('cart.update');
 Route::delete('/cart/{productId}', [CartController::class, 'destroy'])->whereNumber('productId')->name('cart.destroy');
+Route::post('/cart/change-unit', [CartController::class, 'changeUnit'])->name('cart.change-unit');
 Route::post('/cart/clear', [CartController::class, 'clear'])->name('cart.clear');
 Route::get('/checkout', [CheckoutController::class, 'show'])->name('checkout.show');
 Route::get('/checkout/quote', [CheckoutController::class, 'quote'])->middleware('throttle:30,1,checkout-quote')->name('checkout.quote');

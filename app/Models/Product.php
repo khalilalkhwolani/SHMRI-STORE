@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 
 class Product extends Model
@@ -113,6 +114,27 @@ class Product extends Model
     public function images(): HasMany
     {
         return $this->hasMany(ProductImage::class)->ordered();
+    }
+
+    /** Sale units (ADR-020); empty = legacy single-unit behaviour. */
+    public function saleUnits(): HasMany
+    {
+        return $this->hasMany(ProductSaleUnit::class)->ordered();
+    }
+
+    /** @return Collection<int, ProductSaleUnit> */
+    public function sellableSaleUnits(): Collection
+    {
+        $units = $this->relationLoaded('saleUnits') ? $this->saleUnits : $this->saleUnits()->get();
+
+        return $units->filter(fn (ProductSaleUnit $unit): bool => $unit->isSellable())->values();
+    }
+
+    public function hasSaleUnits(): bool
+    {
+        return $this->relationLoaded('saleUnits')
+            ? $this->saleUnits->isNotEmpty()
+            : $this->saleUnits()->exists();
     }
 
     public function inquiries(): HasMany
@@ -253,11 +275,7 @@ class Product extends Model
      */
     public function isPurchasable(): bool
     {
-        if ($this->status !== ProductStatus::Published->value
-            || $this->published_at === null
-            || $this->price_type !== 'fixed'
-            || $this->price === null
-            || Money::toMinor((string) $this->price) <= 0) {
+        if ($this->status !== ProductStatus::Published->value || $this->published_at === null) {
             return false;
         }
 
@@ -272,14 +290,34 @@ class Product extends Model
         }
 
         if ($this->is_presentation) {
-            return $this->presentation_source_id !== null && self::presentationModeActive();
+            return $this->presentation_source_id !== null && self::presentationModeActive()
+                && $this->hasLegacyApprovedPrice();
         }
 
         if (self::presentationModeActive()) {
             return false;
         }
 
-        return $this->hasApprovedSaleUnit() && $this->stock_tracked !== false;
+        if ($this->stock_tracked === false) {
+            return false;
+        }
+
+        // ADR-020: with sale units, at least one approved sellable unit
+        // makes the product purchasable (its price/factor are the
+        // approved sale data). Without sale units, the legacy approved
+        // price + unit_label rules apply unchanged.
+        if ($this->hasSaleUnits()) {
+            return $this->sellableSaleUnits()->isNotEmpty();
+        }
+
+        return $this->hasLegacyApprovedPrice() && $this->hasApprovedSaleUnit();
+    }
+
+    private function hasLegacyApprovedPrice(): bool
+    {
+        return $this->price_type === 'fixed'
+            && $this->price !== null
+            && Money::toMinor((string) $this->price) > 0;
     }
 
     /** Arabic reason a quantity violates min/multiple rules, or null. */

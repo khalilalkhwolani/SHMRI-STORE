@@ -304,11 +304,14 @@ class OrderService
                 $soundTotal += $line['sound'];
                 $damagedTotal += $line['damaged'];
                 $product = $item->product_id !== null ? ($products[$item->product_id] ?? null) : null;
+                // Return lines count SALE units; stock moves in base
+                // units via the snapshot factor (ADR-020).
+                $factor = max(1, (int) ($item->conversion_factor ?? 1));
                 if ($product !== null && $line['sound'] > 0) {
-                    $this->inventory->returnForOrder($product, $line['sound'], $locked, $actor?->id);
+                    $this->inventory->returnForOrder($product, $line['sound'] * $factor, $locked, $actor?->id);
                 }
                 if ($product !== null && $line['damaged'] > 0) {
-                    $this->inventory->recordDamagedReturn($product, $line['damaged'], $locked, $actor?->id);
+                    $this->inventory->recordDamagedReturn($product, $line['damaged'] * $factor, $locked, $actor?->id);
                 }
             }
 
@@ -379,7 +382,7 @@ class OrderService
      * quantities given per product. Delegates to the partial receipt so
      * stock/money rules live in exactly one place.
      *
-     * @param  array<int, int>  $damagedQuantities  product_id => damaged units
+     * @param  array<int, int>  $damagedQuantities  product_id => damaged BASE units
      */
     public function receiveReturn(Order $order, ?User $actor = null, array $damagedQuantities = []): Order
     {
@@ -568,7 +571,7 @@ class OrderService
      * money moves to refund_pending; an unpaid COD order simply closes
      * with nothing due.
      *
-     * @param  array<int, int>  $damagedQuantities  product_id => damaged units
+     * @param  array<int, int>  $damagedQuantities  product_id => damaged BASE units
      */
     public function receiveBackToWarehouse(Order $order, ?User $actor = null, array $damagedQuantities = []): Order
     {
@@ -772,9 +775,16 @@ class OrderService
         return Product::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id')->all();
     }
 
+    /**
+     * Stock amount for a product in BASE units (ADR-020): sale-unit
+     * quantities × their snapshot conversion factors, aggregated across
+     * lines. Every reserve/release/issue/return uses this, never the
+     * sale-unit count.
+     */
     private function itemQuantity(Order $order, int $productId): int
     {
-        return (int) $order->items()->where('product_id', $productId)->sum('quantity');
+        return (int) $order->items()->where('product_id', $productId)
+            ->sum(DB::raw('COALESCE(base_quantity, quantity * conversion_factor)'));
     }
 
     /**

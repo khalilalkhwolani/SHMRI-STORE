@@ -225,6 +225,39 @@ mandatory regulatory requirements or mandatory security controls.
   import, and bundle re-import stays create-only unless
   `--overwrite` syncs the parent as descriptive structure.
 
+## ADR-020: Multi-unit commerce — wholesale/retail sale units, one shared stock
+- Status: Accepted (owner directive 2026-12-13, catalog file of 29 items
+  with wholesale + retail units/prices) + Implemented/Tested 2026-12-13.
+  Activated = nothing new (production state unchanged). Supersedes the
+  "one sale unit" part of ADR-015; the rest of ADR-015 (one SKU, approved
+  price or inquiry, no variants) stands.
+- Decision: `product_sale_units` rows belong to a product: name, kind
+  (wholesale/retail), approved price (decimal, never float), integer
+  `conversion_factor` to the product's base unit, contains label,
+  optional min/multiple, availability, default flag, sort order, and
+  `pending_approval`. The product keeps ONE shared stock balance in its
+  base unit (`products.unit_label`, the retail unit); buying a sale unit
+  consumes `quantity × conversion_factor` base units.
+- Safety: a unit with no approved price, no approved factor (null), not
+  available, or pending institution approval is never sellable —
+  enforced server-side in cart and checkout and hidden/disabled in the
+  UI. Products without sale units keep the legacy `price`/`unit_label`
+  behaviour unchanged (full backward compatibility).
+- Commerce: cart lines are product + sale unit (same product may appear
+  in two units); pricing, subtotal, tax and the free-delivery threshold
+  derive from sale-unit prices server-side. Checkout locks product rows
+  then sale-unit rows in ascending id order, aggregates base demand per
+  product before checking availability, and reserves once per product in
+  base units. `order_items` snapshots sale-unit name, price, factor and
+  `base_quantity`; dispatch/cancel/expiry/late-payment/returns (partial,
+  full, damaged, warehouse return) all move base quantities.
+- Import: `shmri:import-catalog-file` reads the institution Excel/CSV
+  (embedded images via drawing anchors), dry-run by default, create-only
+  by generated SKU (documented hash of category + name), new items are
+  drafts with unknown/untracked stock, extracted factors/prices are
+  marked `pending_approval` until the institution approves them in the
+  admin panel. Existing products are never merged or deleted by import.
+
 ## Configurable without commercial assumption (build now, values later)
 - Payment methods/providers, delivery areas/fees/free-delivery threshold,
   minimum order, reservation expiry, tax display — settings with safe
