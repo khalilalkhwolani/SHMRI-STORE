@@ -31,6 +31,7 @@ use App\Services\Payments\PaymentProviderRegistry;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -42,6 +43,11 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Keep all generated asset and navigation URLs HTTPS behind the TLS proxy.
+        if ($this->app->environment('production') && str_starts_with((string) config('app.url'), 'https://')) {
+            URL::forceScheme('https');
+        }
+
         Gate::policy(Product::class, ProductPolicy::class);
         Gate::policy(ProductImage::class, ProductImagePolicy::class);
         Gate::policy(Category::class, CategoryPolicy::class);
