@@ -96,11 +96,17 @@ class ViewOrder extends ViewRecord
                 ->visible(fn (Order $record) => in_array($record->fulfillment_status, ['delivery_failed', 'refused'], true))
                 ->authorize($manage)
                 ->modalDescription('السليم فقط يعود للمخزون القابل للبيع مرة واحدة؛ التالف يُوثَّق ولا يعود تلقائيًا. أي مبلغ محصّل ينتقل لانتظار الاسترداد.')
-                ->schema(fn (Order $record): array => $record->items->map(
-                    fn ($item) => TextInput::make('damaged_'.$item->product_id)
-                        ->label('تالف: '.$item->name.' (من '.$item->quantity.')')
-                        ->numeric()->integer()->minValue(0)->maxValue((int) $item->quantity)->default(0)
-                )->all())
+                // Damaged counts are BASE units, aggregated per product
+                // across sale-unit lines (ADR-020).
+                ->schema(fn (Order $record): array => $record->items
+                    ->groupBy('product_id')
+                    ->map(function ($items, $productId) {
+                        $base = $items->sum(fn ($item) => $item->baseQuantity());
+
+                        return TextInput::make('damaged_'.$productId)
+                            ->label('تالف بالوحدات الأساسية: '.$items->first()->name.' (من '.$base.')')
+                            ->numeric()->integer()->minValue(0)->maxValue((int) $base)->default(0);
+                    })->values()->all())
                 ->action(fn (Order $record, array $data) => $this->run(fn () => app(OrderService::class)->receiveBackToWarehouse(
                     $record,
                     auth()->user(),

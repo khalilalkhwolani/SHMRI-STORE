@@ -303,7 +303,7 @@ function submit() {
                 <aside class="commerce-summary">
                     <h2>مراجعة الطلب</h2>
                     <ul class="commerce-lines">
-                        <li v-for="line in cart.lines" :key="line.product_id">
+                        <li v-for="line in cart.lines" :key="line.key">
                             <div>
                                 <span>{{ line.name }} × {{ line.quantity }} {{ line.unit_label }}</span>
                                 <small v-if="line.price_changed" class="commerce-error">

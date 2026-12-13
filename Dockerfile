@@ -8,6 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libpq-dev libic
 WORKDIR /var/www/html
 
 FROM phpbase AS backend
+ENV COMPOSER_ALLOW_SUPERUSER=1
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 COPY . .
 RUN mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \

@@ -33,7 +33,7 @@ class ProductController
         $ownerPreview = app(OwnerPreview::class)->isActive($request);
         $product = Product::query()
             ->visibleForStorefront($ownerPreview)
-            ->with(['category', 'images'])
+            ->with(['category', 'images', 'saleUnits'])
             ->where('slug', $slug)
             ->firstOrFail();
 
@@ -42,7 +42,7 @@ class ProductController
             'relatedProducts' => Product::query()->visibleForStorefront($ownerPreview)
                 ->where('category_id', $product->category_id)
                 ->whereKeyNot($product->id)
-                ->with('category')
+                ->with(['category', 'saleUnits'])
                 ->latest()
                 ->limit(4)
                 ->get(),
@@ -63,7 +63,7 @@ class ProductController
             'per_page' => ['nullable', 'integer', 'in:12,24,48'],
         ])->validate();
 
-        $query = Product::query()->visibleForStorefront($ownerPreview)->with('category');
+        $query = Product::query()->visibleForStorefront($ownerPreview)->with(['category', 'saleUnits']);
 
         if ($fixedCategory !== null) {
             // A main category page lists its whole subtree; a

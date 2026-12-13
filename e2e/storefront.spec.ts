@@ -202,3 +202,23 @@ test('other delivery area shows coming soon and blocks delivery completion (dev 
     await expect(page.getByRole('heading', { name: 'مناطق التوصيل', exact: true })).toBeVisible();
     await expect(page.getByText(/قريباً ستكون متاحة/).first()).toBeVisible();
 });
+
+test('guest chooses wholesale sale unit and buys a carton (dev sales only)', async ({ page }) => {
+    test.skip(!process.env.E2E_SALES, 'requires dev sales mode + isolated e2e data');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/products/e2e-sale-units');
+    // Both approved units are offered with price and contents.
+    await expect(page.getByText('اختر وحدة البيع')).toBeVisible();
+    await expect(page.getByText('يحتوي: 20 ربطة')).toBeVisible();
+    await page.getByLabel(/كرتون/).check();
+    await expect(page.getByText('110.00').first()).toBeVisible();
+    await page.getByRole('button', { name: 'أضف إلى السلة' }).first().click();
+    await expect(page.getByText('أُضيف المنتج إلى السلة.')).toBeVisible();
+
+    await page.goto('/cart');
+    await expect(page.getByRole('heading', { name: 'سلة التسوق' })).toBeVisible();
+    await expect(page.locator('.commerce-totals')).toContainText('110.00 ر.س');
+    // The cart shows the chosen unit and can switch back to retail.
+    await expect(page.getByLabel('وحدة البيع')).toBeVisible();
+});

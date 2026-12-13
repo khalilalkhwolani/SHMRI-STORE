@@ -18,8 +18,17 @@ function run(request: (done: () => void) => void) {
     request(() => { busy.value = false; });
 }
 
-function setQuantity(productId: number, quantity: number) {
-    run((done) => router.patch(`/cart/${productId}`, { quantity }, { preserveScroll: true, onFinish: done }));
+function setQuantity(productId: number, quantity: number, saleUnitId?: number | null) {
+    run((done) => router.patch(`/cart/${productId}`, { quantity, sale_unit_id: saleUnitId ?? null }, { preserveScroll: true, onFinish: done }));
+}
+
+function changeUnit(line: { product_id: number; sale_unit_id?: number | null }, toUnitId: number) {
+    if (toUnitId === line.sale_unit_id) return;
+    run((done) => router.post('/cart/change-unit', {
+        product_id: line.product_id,
+        from_sale_unit_id: line.sale_unit_id ?? null,
+        to_sale_unit_id: toUnitId,
+    }, { preserveScroll: true, onFinish: done }));
 }
 
 function minimumValid(line: { min_order_quantity?: number | null; order_multiple?: number | null }) {
@@ -29,7 +38,7 @@ function minimumValid(line: { min_order_quantity?: number | null; order_multiple
 }
 
 function stepQuantity(
-    line: { product_id: number; quantity: number; min_order_quantity?: number | null; order_multiple?: number | null },
+    line: { product_id: number; sale_unit_id?: number | null; quantity: number; min_order_quantity?: number | null; order_multiple?: number | null },
     direction: number,
 ) {
     const step = line.order_multiple ?? 1;
@@ -37,11 +46,11 @@ function stepQuantity(
     // Stepping below the minimum valid quantity is not a removal; the
     // customer removes the line explicitly with the delete button.
     if (next < minimumValid(line)) return;
-    setQuantity(line.product_id, next);
+    setQuantity(line.product_id, next, line.sale_unit_id);
 }
 
 function commitQuantity(
-    line: { product_id: number; quantity: number; min_order_quantity?: number | null; order_multiple?: number | null },
+    line: { product_id: number; sale_unit_id?: number | null; quantity: number; min_order_quantity?: number | null; order_multiple?: number | null },
     raw: string,
     input: HTMLInputElement,
 ) {
@@ -56,11 +65,14 @@ function commitQuantity(
         input.value = String(snapped);
         return;
     }
-    setQuantity(line.product_id, snapped);
+    setQuantity(line.product_id, snapped, line.sale_unit_id);
 }
 
-function remove(productId: number) {
-    run((done) => router.delete(`/cart/${productId}`, { preserveScroll: true, onFinish: done }));
+function remove(productId: number, saleUnitId?: number | null) {
+    run((done) => router.delete(`/cart/${productId}`, {
+        data: { sale_unit_id: saleUnitId ?? null },
+        preserveScroll: true, onFinish: done,
+    }));
 }
 
 function clear() {
@@ -126,7 +138,7 @@ function clear() {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <tr v-for="line in cart.lines" :key="line.product_id">
+                                    <tr v-for="line in cart.lines" :key="line.key">
                                         <td>
                                             <div class="commerce-line-product">
                                                 <div class="commerce-line-thumb">
@@ -139,8 +151,21 @@ function clear() {
                                                     </Link>
                                                     <strong v-else class="commerce-line-title">{{ line.name }}</strong>
                                                     <small class="commerce-muted">
-                                                        <template v-if="line.sku && !/^(DRAFT-|DEMO-|PRES-)/.test(line.sku)">رمز المنتج: <bdi dir="ltr">{{ line.sku }}</bdi> · </template>{{ line.unit_label }}
+                                                        <template v-if="line.sku && !/^(DRAFT-|DEMO-|PRES-)/.test(line.sku)">رمز المنتج: <bdi dir="ltr">{{ line.sku }}</bdi> · </template>{{ line.unit_label }}<template v-if="line.contains_label"> ({{ line.contains_label }})</template>
                                                     </small>
+                                                    <label v-if="line.sale_units && line.sale_units.length > 1" class="cart-line__unit">
+                                                        <span>وحدة البيع</span>
+                                                        <select
+                                                            class="cart-line__unit-select"
+                                                            :value="line.sale_unit_id ?? ''"
+                                                            :disabled="busy"
+                                                            @change="changeUnit(line, Number(($event.target as HTMLSelectElement).value))"
+                                                        >
+                                                            <option v-for="unit in line.sale_units" :key="unit.id" :value="unit.id">
+                                                                {{ unit.name }}<template v-if="unit.contains_label"> ({{ unit.contains_label }})</template> — {{ formatMoney(unit.price ?? 0) }} ر.س
+                                                            </option>
+                                                        </select>
+                                                    </label>
                                                     <p v-if="line.issue" class="commerce-error">{{ line.issue }}</p>
                                                     <p v-if="line.price_changed" class="commerce-error">
                                                         تغيّر السعر من {{ formatMoney(line.price_at_add ?? 0) }} إلى {{ formatMoney(line.unit_price ?? 0) }} ر.س
@@ -170,7 +195,7 @@ function clear() {
                                         </td>
                                         <td class="numeric" data-label="الإجمالي"><strong>{{ formatMoney(line.line_total) }} ر.س</strong></td>
                                         <td class="cart-line-remove">
-                                            <button type="button" class="commerce-link-danger" aria-label="حذف" :disabled="busy" @click="remove(line.product_id)">
+                                            <button type="button" class="commerce-link-danger" aria-label="حذف" :disabled="busy" @click="remove(line.product_id, line.sale_unit_id)">
                                                 <StoreIcon name="trash" :size="16" />
                                             </button>
                                         </td>

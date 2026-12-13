@@ -18,6 +18,7 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\KeyValue;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -151,6 +152,41 @@ class ProductResource extends Resource
                             TextInput::make('order_multiple')->label('مضاعفات الطلب')
                                 ->numeric()->integer()->minValue(1)
                                 ->hintIcon('heroicon-o-question-mark-circle', 'فارغ = غير مفعّل. مثال: 6 يعني الكمية 6 أو 12 أو 18.'),
+                            Callout::make('وحدات بيع متعددة (جملة / تجزئة)')
+                                ->description('المخزون واحد مشترك بوحدة التجزئة الأساسية أعلاه. كل وحدة بيع لها سعرها ومعامل تحويلها للوحدة الأساسية (مثال: كرتون يحتوي 20 ربطة = معامل 20). وحدة بلا سعر معتمد أو بلا معامل تحويل أو بانتظار اعتماد المؤسسة لا تُباع أبدًا. اترك القائمة فارغة لمنتج بوحدة واحدة كالسابق.')
+                                ->icon('heroicon-o-scale')
+                                ->columnSpanFull(),
+                            Repeater::make('saleUnits')->label('وحدات البيع')
+                                ->relationship()
+                                ->orderColumn('sort_order')
+                                ->addActionLabel('إضافة وحدة بيع')
+                                ->defaultItems(0)
+                                ->itemLabel(fn (array $state): ?string => $state['name'] ?? 'وحدة بيع')
+                                ->collapsible()
+                                ->schema([
+                                    TextInput::make('name')->label('اسم الوحدة')->required()->maxLength(80)
+                                        ->placeholder('كرتون / ربطة / حبة'),
+                                    Select::make('kind')->label('النوع')
+                                        ->options(['wholesale' => 'جملة', 'retail' => 'تجزئة'])
+                                        ->placeholder('بدون تصنيف'),
+                                    TextInput::make('price')->label('السعر المعتمد (ر.س)')
+                                        ->numeric()->minValue(0)
+                                        ->helperText('فارغ = غير معتمد، لا تُباع.'),
+                                    TextInput::make('conversion_factor')->label('معامل التحويل للوحدة الأساسية')
+                                        ->numeric()->integer()->minValue(1)
+                                        ->helperText('كم وحدة أساسية داخل هذه الوحدة؟ فارغ = غير معتمد، لا تُباع.'),
+                                    TextInput::make('contains_label')->label('ما تحتويه (للعرض)')
+                                        ->maxLength(120)->placeholder('20 ربطة'),
+                                    TextInput::make('min_order_quantity')->label('الحد الأدنى للطلب بهذه الوحدة')
+                                        ->numeric()->integer()->minValue(1),
+                                    TextInput::make('order_multiple')->label('مضاعفات الطلب بهذه الوحدة')
+                                        ->numeric()->integer()->minValue(1),
+                                    Toggle::make('is_available')->label('متاحة للبيع')->default(true),
+                                    Toggle::make('is_default')->label('الوحدة الافتراضية')->default(false),
+                                    Toggle::make('pending_approval')->label('بانتظار اعتماد المؤسسة')
+                                        ->helperText('فعّله للأسعار/المعاملات المستخرجة من ملف؛ لا تُباع حتى تعتمدها المؤسسة وتوقفه.')
+                                        ->default(false),
+                                ])->columns(3)->columnSpanFull(),
                         ])->columns(2),
                     Tab::make('المخزون والتوفر')
                         ->icon('heroicon-o-archive-box')
@@ -225,6 +261,8 @@ class ProductResource extends Resource
                     ->formatStateUsing(fn ($state) => $state ? 'نعم' : 'لا')
                     ->color(fn ($state) => $state ? 'success' : 'gray')
                     ->visibleFrom('lg'),
+                TextColumn::make('sale_units_count')->label('وحدات البيع')->counts('saleUnits')
+                    ->visibleFrom('lg')->toggleable(),
                 TextColumn::make('images_count')->label('صور المعرض')->counts('images')
                     ->visibleFrom('xl')->toggleable(),
                 IconColumn::make('is_featured')->label('مميز')->boolean()->visibleFrom('lg'),

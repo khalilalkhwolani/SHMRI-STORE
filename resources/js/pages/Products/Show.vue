@@ -37,24 +37,45 @@ const availabilityLabel = computed(() => {
     if ((props.product.available_quantity ?? props.product.stock_quantity) > 0) return 'متوفر';
     return props.product.price_type === 'inquiry' ? 'التوفر والكمية يُؤكدان عند الاستفسار' : 'غير متوفر حاليًا';
 });
+const saleUnits = computed(() => props.product.sale_units ?? []);
+const sellableUnits = computed(() => saleUnits.value.filter((unit) => unit.is_sellable));
+const selectedUnitId = ref<number | null>(
+    (sellableUnits.value.find((unit) => unit.is_default)
+        ?? sellableUnits.value.find((unit) => unit.conversion_factor === 1)
+        ?? sellableUnits.value[0])?.id ?? null,
+);
+const selectedUnit = computed(() =>
+    saleUnits.value.find((unit) => unit.id === selectedUnitId.value) ?? null);
+const displayPrice = computed(() => selectedUnit.value?.price ?? props.product.price);
+const displayUnitLabel = computed(() =>
+    selectedUnit.value?.name ?? props.product.price_unit_label ?? props.product.unit_label);
 const buyQuantity = ref(props.product.minimum_valid_quantity ?? 1);
 const adding = ref(false);
 const quantityIssue = computed(() => {
     const qty = buyQuantity.value;
-    const min = props.product.min_order_quantity ?? null;
-    const multiple = props.product.order_multiple ?? null;
-    const available = props.product.available_quantity ?? props.product.stock_quantity;
+    const unit = selectedUnit.value;
+    const min = unit?.min_order_quantity ?? props.product.min_order_quantity ?? null;
+    const multiple = unit?.order_multiple ?? props.product.order_multiple ?? null;
+    const available = unit
+        ? unit.available_quantity
+        : (props.product.available_quantity ?? props.product.stock_quantity);
+    const label = displayUnitLabel.value;
+    if (saleUnits.value.length && !unit?.is_sellable) return 'اختر وحدة بيع معتمدة.';
     if (!Number.isInteger(qty) || qty < 1) return 'أدخل كمية صحيحة.';
-    if (min !== null && qty < min) return `الحد الأدنى للطلب ${min} ${props.product.unit_label}.`;
-    if (multiple !== null && qty % multiple !== 0) return `يُطلب هذا المنتج بمضاعفات ${multiple} ${props.product.unit_label}.`;
-    if (qty > available) return `المتاح حاليًا ${available} ${props.product.unit_label} فقط.`;
+    if (min !== null && qty < min) return `الحد الأدنى للطلب ${min} ${label}.`;
+    if (multiple !== null && qty % multiple !== 0) return `يُطلب هذا المنتج بمضاعفات ${multiple} ${label}.`;
+    if (qty > available) return `المتاح حاليًا ${available} ${label} فقط.`;
     return null;
 });
 
 function addToCart() {
     if (adding.value || quantityIssue.value) return;
     adding.value = true;
-    router.post('/cart', { product_id: props.product.id, quantity: buyQuantity.value }, {
+    router.post('/cart', {
+        product_id: props.product.id,
+        quantity: buyQuantity.value,
+        sale_unit_id: selectedUnitId.value,
+    }, {
         onFinish: () => { adding.value = false; },
     });
 }
@@ -225,7 +246,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                             <span class="detail-meta-card__icon"><StoreIcon name="package" :size="18" /></span>
                             <div>
                                 <small>وحدة البيع</small>
-                                <b>{{ product.unit_label }}</b>
+                                <b>{{ displayUnitLabel }}</b>
                             </div>
                         </div>
                         <div class="detail-meta-card">
@@ -239,8 +260,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
 
                     <div class="detail-price-box">
                         <div class="detail-price">
-                            <strong v-if="product.price_type === 'fixed' && product.price !== null" class="numeric">
-                                {{ formatMoney(product.price) }} <small>ر.س / {{ product.price_unit_label || product.unit_label }}</small>
+                            <strong v-if="displayPrice !== null && (selectedUnit || product.price_type === 'fixed')" class="numeric">
+                                {{ formatMoney(displayPrice) }} <small>ر.س / {{ displayUnitLabel }}</small>
                             </strong>
                             <strong v-else>السعر عند الاستفسار</strong>
                             <span v-if="canBuy">شاملًا وحدة البيع الموضحة؛ تُؤكَّد الكمية عند إتمام الطلب.</span>
@@ -250,6 +271,32 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown));
                                 توصيل مجاني للطلبات فوق <b class="numeric">500</b> ر.س في الحمدانية والرحيلي وأبحر والريان
                             </span>
                         </div>
+                        <fieldset v-if="saleUnits.length" class="sale-units">
+                            <legend>اختر وحدة البيع</legend>
+                            <label
+                                v-for="unit in saleUnits"
+                                :key="unit.id"
+                                :class="['sale-unit-option', { 'is-selected': unit.id === selectedUnitId, 'is-disabled': !unit.is_sellable }]"
+                            >
+                                <input
+                                    v-model="selectedUnitId"
+                                    type="radio"
+                                    name="sale-unit"
+                                    :value="unit.id"
+                                    :disabled="!unit.is_sellable"
+                                >
+                                <span class="sale-unit-option__main">
+                                    <b>{{ unit.name }}</b>
+                                    <small v-if="unit.kind === 'wholesale'">جملة</small>
+                                    <small v-else-if="unit.kind === 'retail'">تجزئة</small>
+                                    <small v-if="unit.contains_label">يحتوي: {{ unit.contains_label }}</small>
+                                    <small v-if="!unit.is_sellable" class="sale-unit-option__reason">{{ unit.not_sellable_reason }}</small>
+                                </span>
+                                <span v-if="unit.is_sellable && unit.price !== null" class="sale-unit-option__price numeric">
+                                    {{ formatMoney(unit.price) }} ر.س
+                                </span>
+                            </label>
+                        </fieldset>
                         <div v-if="canBuy" class="buy-box">
                             <label>الكمية
                                 <input v-model.number="buyQuantity" type="number" :min="product.minimum_valid_quantity ?? 1" :step="product.order_multiple ?? 1" class="buy-qty">

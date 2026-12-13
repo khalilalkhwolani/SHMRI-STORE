@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\DeliveryZone;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\ProductSaleUnit;
 use App\Notifications\NewOrderAdminNotification;
 use App\Notifications\OrderConfirmationGuestNotification;
 use App\Support\Money;
@@ -141,7 +142,7 @@ class CheckoutService
         // never silently change what the customer agreed to pay.
         $approvedPriceMinor = [];
         foreach ($detailed['lines'] as $line) {
-            $approvedPriceMinor[(int) $line['product_id']] = Money::toMinor($line['unit_price']);
+            $approvedPriceMinor[(string) $line['key']] = Money::toMinor($line['unit_price']);
         }
         $approvedSubtotalMinor = Money::toMinor($detailed['subtotal']);
         $approvedShippingMinor = $this->resolveShipping(
@@ -154,34 +155,72 @@ class CheckoutService
         try {
             $order = DB::transaction(function () use ($session, $data, $scopeHash, $keyHash, $fingerprint, $approvedPriceMinor, $approvedTotalMinor): Order {
                 $items = $this->cart->raw($session);
-                $productIds = collect(array_keys($items))->sort()->values();
+                $productIds = collect(array_column($items, 'product_id'))->unique()->sort()->values();
                 // Lock product rows in ascending id order; verify every line
-                // before reserving any (all-or-nothing).
+                // before reserving any (all-or-nothing). Sale-unit rows are
+                // locked too so a concurrent price/factor edit cannot slip
+                // between approval and reservation (ADR-020).
                 $products = Product::query()->whereIn('id', $productIds)->orderBy('id')
                     ->lockForUpdate()->get()->keyBy('id');
+                $unitIds = collect(array_column($items, 'sale_unit_id'))->filter()->unique()->sort()->values();
+                $units = $unitIds->isEmpty()
+                    ? collect()
+                    : ProductSaleUnit::query()->whereIn('id', $unitIds)->orderBy('id')
+                        ->lockForUpdate()->get()->keyBy('id');
 
+                // Resolve + validate every line first, aggregating the base
+                // quantity per product: the same product bought in two sale
+                // units shares one stock balance and must fit together.
+                $resolved = [];
+                $baseDemand = [];
                 $subtotalMinor = 0;
-                foreach ($items as $productId => $item) {
-                    $product = $products->get($productId);
+                foreach ($items as $key => $item) {
+                    $product = $products->get($item['product_id']);
                     if ($product === null || ! $product->isPurchasable()) {
                         throw ValidationException::withMessages(['cart' => 'منتج في السلة لم يعد متاحًا للشراء المباشر.']);
                     }
-                    $quantityIssue = $product->quantityIssue((int) $item['quantity']);
+                    $unit = $item['sale_unit_id'] !== null ? $units->get($item['sale_unit_id']) : null;
+                    if ($item['sale_unit_id'] !== null
+                        && ($unit === null || (int) $unit->product_id !== (int) $product->id || ! $unit->isSellable())) {
+                        throw ValidationException::withMessages([
+                            'cart' => $unit?->notSellableReason() ?? 'وحدة بيع في السلة لم تعد متاحة؛ راجع السلة قبل التأكيد.',
+                        ]);
+                    }
+                    if ($item['sale_unit_id'] === null && $product->hasSaleUnits()) {
+                        throw ValidationException::withMessages(['cart' => 'اختر وحدة بيع لكل منتج في السلة قبل التأكيد.']);
+                    }
+                    $quantityIssue = $unit !== null
+                        ? $unit->quantityIssue((int) $item['quantity'], $product->name)
+                        : $product->quantityIssue((int) $item['quantity']);
                     if ($quantityIssue !== null) {
                         throw ValidationException::withMessages(['quantity' => $quantityIssue]);
                     }
-                    if ((int) $item['quantity'] > $product->availableQuantity()) {
-                        throw ValidationException::withMessages([
-                            'stock' => 'الكمية المتاحة من «'.$product->name.'» لا تكفي؛ لم يُنشأ الطلب ولم يُحجز أي بند.',
-                        ]);
-                    }
+                    $unitMinor = $unit !== null
+                        ? Money::toMinor((string) $unit->price)
+                        : Money::toMinor((string) $product->price);
                     // Re-validate the approved unit price on the LOCKED row.
-                    if (($approvedPriceMinor[(int) $productId] ?? null) !== Money::toMinor((string) $product->price)) {
+                    if (($approvedPriceMinor[(string) $key] ?? null) !== $unitMinor) {
                         throw ValidationException::withMessages([
                             'price_change' => 'تغيّر سعر «'.$product->name.'» أثناء تأكيد الطلب. راجع الأسعار المحدثة ووافق عليها صراحة قبل التأكيد؛ لم يُنشأ الطلب.',
                         ]);
                     }
-                    $subtotalMinor += Money::toMinor((string) $product->price) * (int) $item['quantity'];
+                    $factor = $unit !== null ? (int) $unit->conversion_factor : 1;
+                    $baseDemand[$product->id] = ($baseDemand[$product->id] ?? 0)
+                        + $factor * (int) $item['quantity'];
+                    $subtotalMinor += $unitMinor * (int) $item['quantity'];
+                    $resolved[$key] = [
+                        'product' => $product, 'unit' => $unit,
+                        'quantity' => (int) $item['quantity'],
+                        'factor' => $factor, 'unit_minor' => $unitMinor,
+                    ];
+                }
+                foreach ($baseDemand as $productId => $baseQuantity) {
+                    $product = $products->get($productId);
+                    if ($baseQuantity > $product->availableQuantity()) {
+                        throw ValidationException::withMessages([
+                            'stock' => 'الكمية المتاحة من «'.$product->name.'» لا تكفي؛ لم يُنشأ الطلب ولم يُحجز أي بند.',
+                        ]);
+                    }
                 }
 
                 $shipping = $this->resolveShipping($data['fulfillment_method'], $data['shipping_zone'] ?? null, $subtotalMinor);
@@ -231,20 +270,28 @@ class CheckoutService
                     'policy_text_snapshot' => $this->settings->get('checkout_policy_text'),
                 ]);
 
-                foreach ($productIds as $productId) {
-                    $product = $products->get($productId);
-                    $quantity = (int) $items[$productId]['quantity'];
-                    $unitMinor = Money::toMinor((string) $product->price);
+                foreach ($resolved as $line) {
+                    $product = $line['product'];
+                    $unit = $line['unit'];
                     $order->items()->create([
                         'product_id' => $product->id,
                         'sku' => $product->sku,
                         'name' => $product->name,
-                        'unit_label' => $product->unit_label,
-                        'unit_price' => Money::toDecimal($unitMinor),
-                        'quantity' => $quantity,
-                        'line_total' => Money::toDecimal($unitMinor * $quantity),
+                        'unit_label' => $unit?->name ?? $product->unit_label,
+                        'sale_unit_id' => $unit?->id,
+                        'sale_unit_name' => $unit?->name,
+                        'conversion_factor' => $line['factor'],
+                        'base_quantity' => $line['factor'] * $line['quantity'],
+                        'unit_price' => Money::toDecimal($line['unit_minor']),
+                        'quantity' => $line['quantity'],
+                        'line_total' => Money::toDecimal($line['unit_minor'] * $line['quantity']),
                     ]);
-                    $this->inventory->reserveForOrder($product, $quantity, $order);
+                }
+                // One reservation per product, in base units, id order.
+                foreach ($productIds as $productId) {
+                    $this->inventory->reserveForOrder(
+                        $products->get($productId), $baseDemand[$productId], $order
+                    );
                 }
 
                 return $order;
@@ -332,8 +379,9 @@ class CheckoutService
         $items = $this->cart->raw($session);
         ksort($items);
         $lines = [];
-        foreach ($items as $productId => $item) {
-            $lines[] = $productId.':'.(int) $item['quantity'].':'.Money::toMinor($item['price_at_add'] ?? null);
+        foreach ($items as $item) {
+            $lines[] = $item['product_id'].':'.($item['sale_unit_id'] ?? 0).':'
+                .(int) $item['quantity'].':'.Money::toMinor($item['price_at_add'] ?? null);
         }
         $normalize = fn (mixed $value): string => trim((string) ($value ?? ''));
 

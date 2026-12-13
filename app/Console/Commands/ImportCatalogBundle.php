@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
+use App\Models\ProductSaleUnit;
 use App\Services\AuditLogger;
 use App\Services\InventoryService;
 use Illuminate\Console\Command;
@@ -179,6 +180,7 @@ class ImportCatalogBundle extends Command
                 if ($existing && ! $overwrite) {
                     $skipped++;
                     $this->syncGallery($existing, $item, $disk);
+                    $this->syncSaleUnits($existing, $item);
 
                     continue;
                 }
@@ -212,6 +214,7 @@ class ImportCatalogBundle extends Command
                 }
 
                 $this->syncGallery($product, $item, $disk);
+                $this->syncSaleUnits($product, $item);
             }
         });
 
@@ -334,6 +337,34 @@ class ImportCatalogBundle extends Command
         }
 
         return $payload;
+    }
+
+    /**
+     * Sale units are added only (by name); existing units keep owner
+     * price/factor/approval edits, exactly like gallery rows.
+     */
+    private function syncSaleUnits(Product $product, array $item): void
+    {
+        foreach ($item['sale_units'] ?? [] as $unit) {
+            if (empty($unit['name'])) {
+                continue;
+            }
+            ProductSaleUnit::query()->firstOrCreate(
+                ['product_id' => $product->id, 'name' => $unit['name']],
+                [
+                    'kind' => $unit['kind'] ?? null,
+                    'price' => $unit['price'] ?? null,
+                    'conversion_factor' => $unit['conversion_factor'] ?? null,
+                    'contains_label' => $unit['contains_label'] ?? null,
+                    'min_order_quantity' => $unit['min_order_quantity'] ?? null,
+                    'order_multiple' => $unit['order_multiple'] ?? null,
+                    'is_available' => (bool) ($unit['is_available'] ?? true),
+                    'is_default' => (bool) ($unit['is_default'] ?? false),
+                    'pending_approval' => (bool) ($unit['pending_approval'] ?? false),
+                    'sort_order' => $unit['sort_order'] ?? 0,
+                ],
+            );
+        }
     }
 
     /** Gallery rows are added only; existing rows keep owner alt/order. */
