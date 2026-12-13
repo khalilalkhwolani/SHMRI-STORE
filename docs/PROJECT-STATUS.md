@@ -543,18 +543,29 @@ scheduled in the foundation-gaps phase). Full record:
   items are drafts with unknown/untracked stock, extracted
   prices/factors marked pending approval, existing products never
   merged/deleted. Bundle format v4 carries sale units (v2/v3 still
-  import; unit sync is add-only).
+  import; unit sync is add-only). The Filament «استيراد الكتالوج» page
+  runs the same engine: upload, inspect valid/rejected/duplicate rows
+  with reasons and possible matches, explicit approval executes that
+  exact inspected file (private copy + hash check, deleted after),
+  product-management permission, audited.
 - Institution file verified locally: 29 items (plastic 14, paper 12,
   cleaning 3), 50 sale units (8 single-unit, 21 wholesale+retail),
   29 images attached (23 unique in the file), re-import creates 0 and
   touches nothing; the 10 current products untouched. Approval list in
   `docs/OWNER-DECISIONS-PENDING.md` §1ب.
-- Verification: Pest 185 passed / 2319 assertions (was 173/2235;
-  +12: sale units, shared-stock oversell, unapproved unit, legacy,
-  dispatch/cancel/partial return in base units, free-delivery total,
-  cart unit switch, wholesale-vs-retail two-process concurrency,
-  import dry-run/apply/idempotency/xlsx-images, bundle round-trip),
-  Playwright 11 passed (7 smoke + 3 commercial journeys + 1 wholesale
-  unit journey) on the isolated e2e database, typecheck/build/Pint
-  green, screenshots `units-*` inspected with zero page errors.
+- Verification: Pest 192 passed / 2414 assertions (was 173/2235;
+  +12 sale units/shared-stock/import/bundle, +6 admin import page:
+  inspect-writes-nothing, execute-creates-drafts+audited, re-import
+  no duplicates, execute-before-inspect/changed-file rejected, bad
+  extension/corrupt file, permission denied; +1 populated
+  pre-sale-units database upgrade through migration 000020 with
+  products/orders/items/balances/movements preserved and legacy items
+  backfilled 1 sale unit = 1 base unit), Playwright 11 passed
+  (7 smoke + 3 commercial journeys + 1 wholesale unit journey) on the
+  isolated e2e database, typecheck/build/Pint green, screenshots
+  `units-*` and `import-admin-*` inspected. Image verification:
+  29/29 rows carry their anchored image (23 unique; brown paper x3,
+  black gloves x3, clear gloves x3 share), stored image hashes match
+  the file 29/29, re-import creates 0 / skips 29, the 10 previous
+  products remain published and untouched.
   GitHub Actions not verified here — check the Actions tab.

@@ -142,3 +142,154 @@ it('upgrades a pre-commerce database to the current schema without data loss', f
         DB::statement('DROP DATABASE IF EXISTS "'.$database.'" WITH (FORCE)');
     }
 });
+
+/**
+ * Sale-units upgrade path (ADR-020): a database at the pre-sale-units
+ * schema (migrations up to 2026_12_13_000019) already holding products,
+ * orders, order items, stock balances and movements must upgrade through
+ * 000020 with every row, balance and relation preserved, legacy order
+ * items backfilled as one sale unit = one base unit, and the new
+ * product_sale_units table starting empty. Throwaway PostgreSQL database,
+ * never the shared test database.
+ */
+it('upgrades a populated pre-sale-units database through the sale-units migration without data loss', function (): void {
+    if (DB::getDriverName() !== 'pgsql') {
+        $this->markTestSkipped('Upgrade path is verified on PostgreSQL only.');
+    }
+
+    $database = 'shmri_upgrade_units_'.Str::lower(Str::random(8));
+
+    try {
+        DB::statement('CREATE DATABASE "'.$database.'"');
+    } catch (QueryException) {
+        $this->markTestSkipped('Test database user cannot create a throwaway database.');
+    }
+
+    config(['database.connections.upgrade_units_test' => array_merge(
+        config('database.connections.pgsql'),
+        ['database' => $database],
+    )]);
+    DB::purge('upgrade_units_test');
+
+    try {
+        $preSaleUnits = collect(glob(database_path('migrations/*.php')))
+            ->map(fn (string $path): string => basename($path))
+            ->filter(fn (string $name): bool => $name < '2026_12_13_000020')
+            ->map(fn (string $name): string => 'database/migrations/'.$name)
+            ->values()
+            ->all();
+        expect($preSaleUnits)->not->toBeEmpty();
+
+        expect(Artisan::call('migrate', [
+            '--database' => 'upgrade_units_test',
+            '--path' => $preSaleUnits,
+            '--force' => true,
+        ]))->toBe(0);
+
+        $db = DB::connection('upgrade_units_test');
+        $now = now();
+
+        $db->table('users')->insert([
+            'name' => 'مالك ترقية الوحدات', 'email' => 'units-owner@example.test',
+            'password' => 'x', 'role' => 'owner', 'is_active' => true,
+            'created_at' => $now, 'updated_at' => $now,
+        ]);
+        $db->table('categories')->insert([
+            'name' => 'الورقيات', 'slug' => 'paper', 'sort_order' => 1,
+            'is_active' => true, 'created_at' => $now, 'updated_at' => $now,
+        ]);
+        $db->table('products')->insert([
+            [
+                'category_id' => 1, 'name' => 'أكواب ورقية قبل الوحدات', 'slug' => 'pre-units-cups',
+                'sku' => 'PRE-001', 'unit_label' => 'ربطة', 'price' => '6.25',
+                'currency' => 'SAR', 'price_type' => 'fixed', 'stock_quantity' => 140,
+                'reserved_quantity' => 20, 'low_stock_threshold' => 5, 'status' => 'published',
+                'published_at' => $now, 'created_at' => $now, 'updated_at' => $now,
+            ],
+            [
+                'category_id' => 1, 'name' => 'منتج مسودة قبل الوحدات', 'slug' => 'pre-units-draft',
+                'sku' => 'PRE-002', 'unit_label' => 'حبة', 'price' => null,
+                'currency' => 'SAR', 'price_type' => 'inquiry', 'stock_quantity' => 0,
+                'reserved_quantity' => 0, 'low_stock_threshold' => 5, 'status' => 'draft',
+                'published_at' => null, 'created_at' => $now, 'updated_at' => $now,
+            ],
+        ]);
+        $db->table('orders')->insert([
+            'public_reference' => 'SHMRI-PREUNITS01', 'guest_name' => 'عميل قبل الوحدات',
+            'guest_phone' => '0501234567', 'fulfillment_method' => 'pickup',
+            'status' => 'confirmed', 'payment_status' => 'unpaid',
+            'fulfillment_status' => 'unfulfilled', 'return_status' => 'none',
+            'reservation_status' => 'active', 'payment_method' => 'cash_on_delivery',
+            'currency' => 'SAR', 'subtotal' => '125.00', 'shipping_fee' => '0.00',
+            'tax_amount' => '0.00', 'total' => '125.00',
+            'created_at' => $now, 'updated_at' => $now,
+        ]);
+        $db->table('order_items')->insert([
+            'order_id' => 1, 'product_id' => 1, 'sku' => 'PRE-001',
+            'name' => 'أكواب ورقية قبل الوحدات', 'unit_label' => 'ربطة',
+            'unit_price' => '6.25', 'quantity' => 20, 'line_total' => '125.00',
+            'created_at' => $now, 'updated_at' => $now,
+        ]);
+        $db->table('stock_movements')->insert([
+            [
+                'product_id' => 1, 'user_id' => 1, 'order_id' => null, 'type' => 'in',
+                'quantity_delta' => 160, 'reserved_delta' => 0,
+                'reference' => 'PRE-OPEN', 'note' => 'رصيد قبل الوحدات',
+                'created_at' => $now, 'updated_at' => $now,
+            ],
+            [
+                'product_id' => 1, 'user_id' => null, 'order_id' => 1, 'type' => 'reserve',
+                'quantity_delta' => 0, 'reserved_delta' => 20,
+                'reference' => 'SHMRI-PREUNITS01', 'note' => 'حجز طلب قبل الوحدات',
+                'created_at' => $now, 'updated_at' => $now,
+            ],
+        ]);
+
+        $before = collect(['users', 'categories', 'products', 'orders', 'order_items', 'stock_movements'])
+            ->mapWithKeys(fn (string $table): array => [$table => $db->table($table)->count()]);
+        expect($before->all())->toBe([
+            'users' => 1, 'categories' => 1, 'products' => 2,
+            'orders' => 1, 'order_items' => 1, 'stock_movements' => 2,
+        ]);
+
+        // Apply the sale-units migration (and anything after it) on top.
+        expect(Artisan::call('migrate', [
+            '--database' => 'upgrade_units_test',
+            '--force' => true,
+        ]))->toBe(0);
+
+        foreach ($before as $table => $count) {
+            expect($db->table($table)->count())->toBe($count, "row count changed for {$table}");
+        }
+
+        $product = $db->table('products')->where('sku', 'PRE-001')->first();
+        expect((string) $product->price)->toBe('6.25')
+            ->and($product->stock_quantity)->toBe(140)
+            ->and($product->reserved_quantity)->toBe(20)
+            ->and($product->unit_label)->toBe('ربطة')
+            ->and($product->status)->toBe('published');
+
+        $order = $db->table('orders')->first();
+        expect($order->public_reference)->toBe('SHMRI-PREUNITS01')
+            ->and((string) $order->total)->toBe('125.00')
+            ->and($order->reservation_status)->toBe('active');
+
+        // Legacy item: snapshot preserved, backfilled 1 sale unit = 1 base.
+        $item = $db->table('order_items')->first();
+        expect($item->order_id)->toBe(1)
+            ->and($item->product_id)->toBe(1)
+            ->and($item->quantity)->toBe(20)
+            ->and((string) $item->unit_price)->toBe('6.25')
+            ->and($item->sale_unit_id)->toBeNull()
+            ->and($item->sale_unit_name)->toBeNull()
+            ->and($item->conversion_factor)->toBe(1)
+            ->and($item->base_quantity)->toBe(20);
+
+        expect($db->table('stock_movements')->sum('quantity_delta'))->toBe(160)
+            ->and($db->table('stock_movements')->sum('reserved_delta'))->toBe(20)
+            ->and($db->table('product_sale_units')->count())->toBe(0);
+    } finally {
+        DB::purge('upgrade_units_test');
+        DB::statement('DROP DATABASE IF EXISTS "'.$database.'" WITH (FORCE)');
+    }
+});

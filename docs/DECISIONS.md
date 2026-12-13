@@ -257,6 +257,14 @@ mandatory regulatory requirements or mandatory security controls.
   drafts with unknown/untracked stock, extracted factors/prices are
   marked `pending_approval` until the institution approves them in the
   admin panel. Existing products are never merged or deleted by import.
+  The same engine backs the Filament «استيراد الكتالوج» page
+  (`/admin/catalog-import`, product-management permission): upload
+  xlsx/CSV, inspect the dry-run report (valid/rejected rows with
+  reasons, duplicates, possible matches), then explicitly approve
+  execution of that exact inspected file (private-disk copy + SHA-256
+  check, deleted after execution; Livewire temporary uploads are pinned
+  to the private disk in `config/livewire.php`). Execution is audited
+  (`catalog.file_imported`).
 
 ## Configurable without commercial assumption (build now, values later)
 - Payment methods/providers, delivery areas/fees/free-delivery threshold,
