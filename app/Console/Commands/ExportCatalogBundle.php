@@ -60,7 +60,7 @@ class ExportCatalogBundle extends Command
             ->all();
 
         $products = Product::query()->merchant()
-            ->with(['category:id,slug', 'images' => fn ($q) => $q->orderBy('sort_order')])
+            ->with(['category:id,slug', 'images' => fn ($q) => $q->orderBy('sort_order'), 'saleUnits'])
             ->orderBy('id')
             ->get()
             ->map(function (Product $product) use ($disk, &$missing, &$mediaFiles): array {
@@ -114,6 +114,20 @@ class ExportCatalogBundle extends Command
                     'meta_title' => $product->meta_title,
                     'meta_description' => $product->meta_description,
                     'images' => $gallery,
+                    // ADR-020 sale units travel with the product.
+                    'sale_units' => $product->saleUnits->map(fn ($unit): array => [
+                        'name' => $unit->name,
+                        'kind' => $unit->kind,
+                        'price' => $unit->price !== null ? (string) $unit->price : null,
+                        'conversion_factor' => $unit->conversion_factor,
+                        'contains_label' => $unit->contains_label,
+                        'min_order_quantity' => $unit->min_order_quantity,
+                        'order_multiple' => $unit->order_multiple,
+                        'is_available' => (bool) $unit->is_available,
+                        'is_default' => (bool) $unit->is_default,
+                        'pending_approval' => (bool) $unit->pending_approval,
+                        'sort_order' => $unit->sort_order,
+                    ])->all(),
                 ];
             })
             ->all();
@@ -136,8 +150,9 @@ class ExportCatalogBundle extends Command
 
         $manifest = [
             // v3 adds categories[].parent_slug (hierarchy, ADR-019);
-            // the importer still accepts v2 bundles without it.
-            'format_version' => 3,
+            // v4 adds products[].sale_units (ADR-020). The importer
+            // still accepts v2/v3 bundles without them.
+            'format_version' => 4,
             'exported_at' => now()->toIso8601String(),
             'categories' => $categories,
             'products' => $products,

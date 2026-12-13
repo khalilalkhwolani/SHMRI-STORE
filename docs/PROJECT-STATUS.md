@@ -514,3 +514,47 @@ scheduled in the foundation-gaps phase). Full record:
   typecheck/build/Pint green, admin screenshots desktop + mobile
   inspected with zero page errors. GitHub Actions on the final commit
   to be checked in the Actions tab.
+
+## Catalog import & multi-unit commerce (2026-12-13, Implemented/Tested, NOT Activated)
+- ADR-020: `product_sale_units` (wholesale/retail, approved decimal
+  price, integer conversion factor to the shared base stock, contains
+  label, min/multiple, availability, default, pending-approval). A unit
+  without approved price/factor or pending institution approval is
+  never sellable server-side or in the UI. Legacy single-unit products
+  keep working unchanged.
+- Commerce in base quantities: cart lines are product + sale unit
+  (same product in two units allowed, unit switchable in cart),
+  checkout locks product then sale-unit rows in id order, aggregates
+  base demand before checking shared stock, reserves once per product;
+  `order_items` snapshots unit name/price/factor/`base_quantity`;
+  dispatch/cancel/expiry/late-payment/partial+full+damaged returns and
+  warehouse return all move base quantities. Totals/tax/free-delivery
+  derive from sale-unit prices.
+- Storefront: sale-unit picker on the product page (name, kind,
+  contents, price; unapproved units disabled with reason), cart shows
+  and switches the chosen unit, product cards show the cheapest unit
+  and route multi-unit products to the picker. Filament: sale-units
+  repeater inside the pricing tab with commercial warnings; product
+  table shows unit count.
+- Import: `shmri:import-catalog-file` parses the institution xlsx
+  directly (shared strings + drawing anchors for embedded images, no
+  spreadsheet library) and CSV; dry-run report by default, create-only
+  idempotent by generated SKU (documented category+name hash), new
+  items are drafts with unknown/untracked stock, extracted
+  prices/factors marked pending approval, existing products never
+  merged/deleted. Bundle format v4 carries sale units (v2/v3 still
+  import; unit sync is add-only).
+- Institution file verified locally: 29 items (plastic 14, paper 12,
+  cleaning 3), 50 sale units (8 single-unit, 21 wholesale+retail),
+  29 images attached (23 unique in the file), re-import creates 0 and
+  touches nothing; the 10 current products untouched. Approval list in
+  `docs/OWNER-DECISIONS-PENDING.md` §1ب.
+- Verification: Pest 185 passed / 2319 assertions (was 173/2235;
+  +12: sale units, shared-stock oversell, unapproved unit, legacy,
+  dispatch/cancel/partial return in base units, free-delivery total,
+  cart unit switch, wholesale-vs-retail two-process concurrency,
+  import dry-run/apply/idempotency/xlsx-images, bundle round-trip),
+  Playwright 11 passed (7 smoke + 3 commercial journeys + 1 wholesale
+  unit journey) on the isolated e2e database, typecheck/build/Pint
+  green, screenshots `units-*` inspected with zero page errors.
+  GitHub Actions not verified here — check the Actions tab.

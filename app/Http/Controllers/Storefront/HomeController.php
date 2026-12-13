@@ -74,13 +74,13 @@ class HomeController
             'featuredProducts' => Product::query()
                 ->visibleForStorefront($ownerPreview)
                 ->featured()
-                ->with('category')
+                ->with(['category', 'saleUnits'])
                 ->latest()
                 ->limit(8)
                 ->get(),
             'latestProducts' => Product::query()
                 ->visibleForStorefront($ownerPreview)
-                ->with('category')
+                ->with(['category', 'saleUnits'])
                 ->latest()
                 ->limit(8)
                 ->get(),

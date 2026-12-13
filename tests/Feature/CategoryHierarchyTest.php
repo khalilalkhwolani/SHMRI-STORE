@@ -237,7 +237,7 @@ it('preserves the hierarchy through catalog bundle export and import', function 
         $manifest = json_decode((string) $zip->getFromName('catalog.json'), true);
         $zip->close();
         $parentBySlug = collect($manifest['categories'])->pluck('parent_slug', 'slug');
-        expect($manifest['format_version'])->toBe(3)
+        expect($manifest['format_version'])->toBe(4)
             ->and($parentBySlug['plastic'])->toBeNull()
             ->and($parentBySlug['plastic-cups'])->toBe('plastic')
             ->and($parentBySlug['paper-and-tissues'])->toBe('paper');

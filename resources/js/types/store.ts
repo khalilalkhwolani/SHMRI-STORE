@@ -34,6 +34,23 @@ export type ProductImage = {
     sort_order: number;
 };
 
+export type SaleUnit = {
+    id: number;
+    name: string;
+    kind?: 'wholesale' | 'retail' | null;
+    price: string | number | null;
+    conversion_factor: number | null;
+    contains_label?: string | null;
+    min_order_quantity?: number | null;
+    order_multiple?: number | null;
+    is_available: boolean;
+    is_default: boolean;
+    pending_approval: boolean;
+    is_sellable: boolean;
+    available_quantity: number;
+    not_sellable_reason?: string | null;
+};
+
 export type Product = {
     id: number;
     name: string;
@@ -63,6 +80,7 @@ export type Product = {
     is_featured: boolean;
     category?: Category | null;
     images?: ProductImage[];
+    sale_units?: SaleUnit[];
     meta_title?: string | null;
     meta_description?: string | null;
 };
@@ -111,7 +129,13 @@ export type SharedPageProps = {
 };
 
 export type CartLine = {
+    key: string;
     product_id: number;
+    sale_unit_id?: number | null;
+    contains_label?: string | null;
+    conversion_factor?: number;
+    base_quantity?: number;
+    sale_units?: Array<{ id: number; name: string; price: string | null; contains_label?: string | null }>;
     name: string;
     sku?: string | null;
     unit_label?: string | null;

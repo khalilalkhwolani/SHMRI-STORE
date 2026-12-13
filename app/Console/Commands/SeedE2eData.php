@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Category;
 use App\Models\DeliveryZone;
 use App\Models\Product;
+use App\Models\ProductSaleUnit;
 use App\Services\StoreSettings;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -75,6 +76,41 @@ class SeedE2eData extends Command
                 'published_at' => now(),
                 'is_presentation' => false,
             ],
+        );
+
+        // ADR-020 fixture: one product sold by retail pack and wholesale
+        // carton from one shared base stock (100 packs).
+        $unitsProduct = Product::query()->updateOrCreate(
+            ['sku' => 'E2E-002'],
+            [
+                'category_id' => $category->id,
+                'name' => 'أكواب ورقية 9 أونصات',
+                'slug' => 'e2e-sale-units',
+                'short_description' => 'أكواب ورقية تباع بالربطة والكرتون.',
+                'unit_label' => 'ربطة',
+                'price' => '6.25',
+                'currency' => 'SAR',
+                'price_type' => 'fixed',
+                'stock_quantity' => 100,
+                'reserved_quantity' => 0,
+                'stock_tracked' => true,
+                'low_stock_threshold' => 1,
+                'status' => 'published',
+                'published_at' => now(),
+                'is_presentation' => false,
+            ],
+        );
+        ProductSaleUnit::query()->updateOrCreate(
+            ['product_id' => $unitsProduct->id, 'name' => 'ربطة'],
+            ['kind' => 'retail', 'price' => '6.25', 'conversion_factor' => 1,
+                'contains_label' => '50 حبة', 'is_default' => true,
+                'is_available' => true, 'pending_approval' => false, 'sort_order' => 1],
+        );
+        ProductSaleUnit::query()->updateOrCreate(
+            ['product_id' => $unitsProduct->id, 'name' => 'كرتون'],
+            ['kind' => 'wholesale', 'price' => '110.00', 'conversion_factor' => 20,
+                'contains_label' => '20 ربطة', 'is_default' => false,
+                'is_available' => true, 'pending_approval' => false, 'sort_order' => 2],
         );
 
         app(StoreSettings::class)->update([

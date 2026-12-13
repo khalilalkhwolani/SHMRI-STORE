@@ -27,6 +27,10 @@ const pimSummary = computed(() => [
     props.product.pack_quantity ? `${props.product.pack_quantity} قطعة بالعبوة` : null,
 ].filter(Boolean).join(' · '));
 
+const sellableUnits = computed(() => (props.product.sale_units ?? []).filter((unit) => unit.is_sellable));
+const cheapestUnit = computed(() =>
+    sellableUnits.value.reduce<typeof sellableUnits.value[number] | null>(
+        (best, unit) => (best === null || Number(unit.price) < Number(best.price) ? unit : best), null));
 const adding = ref(false);
 
 function addToCart() {
@@ -71,18 +75,30 @@ function addToCart() {
             <p v-else-if="product.short_description" class="product-card__desc">{{ product.short_description }}</p>
 
             <div class="product-card__info-bar">
-                <strong v-if="product.price_type === 'fixed' && product.price !== null" class="product-card__price">
+                <strong v-if="cheapestUnit" class="product-card__price">
+                    <small v-if="sellableUnits.length > 1">من</small>
+                    <span class="numeric">{{ formatMoney(cheapestUnit.price ?? 0) }}</span>
+                    <small>ر.س / {{ cheapestUnit.name }}</small>
+                </strong>
+                <strong v-else-if="product.price_type === 'fixed' && product.price !== null" class="product-card__price">
                     <span class="numeric">{{ formatMoney(product.price) }}</span>
                     <small>ر.س / {{ product.price_unit_label || product.unit_label }}</small>
                 </strong>
                 <strong v-else class="product-card__price product-card__price--inquiry">السعر عند الاستفسار</strong>
-                <span v-if="product.unit_label && !product.unit_label.includes('استفسار')" class="product-card__unit-pill">
+                <span v-if="sellableUnits.length > 1" class="product-card__unit-pill">
+                    {{ sellableUnits.map((unit) => unit.name).join(' · ') }}
+                </span>
+                <span v-else-if="product.unit_label && !product.unit_label.includes('استفسار')" class="product-card__unit-pill">
                     وحدة البيع: {{ product.unit_label }}
                 </span>
             </div>
 
             <div class="product-card__cta-row">
-                <button v-if="canBuy" type="button" class="product-card__cta" :disabled="adding" @click="addToCart">
+                <Link v-if="canBuy && sellableUnits.length > 1" :href="`/products/${product.slug}`" class="product-card__cta">
+                    <StoreIcon name="cart" :size="15" />
+                    <span>اختر وحدة البيع</span>
+                </Link>
+                <button v-else-if="canBuy" type="button" class="product-card__cta" :disabled="adding" @click="addToCart">
                     <StoreIcon name="cart" :size="15" />
                     <span>{{ adding ? 'جارٍ الإضافة...' : 'أضف إلى السلة' }}</span>
                 </button>
