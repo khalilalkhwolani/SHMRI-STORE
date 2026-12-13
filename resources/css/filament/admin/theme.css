@@ -624,3 +624,32 @@ html:not(.dark) .fi-simple-main {
 .fi-section {
     grid-template-columns: minmax(0, 1fr);
 }
+
+/* Make the original full wordmark readable on both login themes.
+   Restrict the larger mark to the unauthenticated simple layout. */
+.fi-simple-layout .fi-logo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-inline: auto;
+    padding: 0.875rem 1.25rem;
+    background: #ffffff;
+    border: 1px solid #e2e8e5;
+    border-radius: 0.75rem;
+    max-width: 100%;
+}
+.fi-simple-layout img.fi-logo,
+.fi-simple-layout .fi-logo img {
+    height: clamp(4.5rem, 12vw, 6rem) !important;
+    width: auto;
+    max-width: 100%;
+    object-fit: contain;
+}
+.fi-simple-main .fi-simple-header {
+    gap: 1.25rem;
+}
+.dark .fi-topbar .fi-logo {
+    background-color: #ffffff;
+    padding: 0.25rem 0.625rem;
+    border-radius: 0.5rem;
+}

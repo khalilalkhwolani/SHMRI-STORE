@@ -8,6 +8,9 @@ if [ "${APP_ENV:-}" != production ] || [ "${STORE_MODE:-}" != catalog ] || [ "${
 fi
 umask 027
 php artisan migrate --force
+if [ -n "${INITIAL_OWNER_EMAIL:-}" ] || [ -n "${INITIAL_OWNER_PASSWORD:-}" ]; then
+  php artisan shmri:create-admin --initial-from-env --no-interaction
+fi
 php artisan storage:link --force
 chown -R www-data:www-data storage bootstrap/cache
 exec apache2-foreground
