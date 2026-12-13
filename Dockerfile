@@ -10,7 +10,7 @@ WORKDIR /var/www/html
 FROM phpbase AS backend
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 COPY . .
-RUN mkdir -p storage/framework/{cache,sessions,views} storage/logs bootstrap/cache \
+RUN mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
     && composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
 
 FROM node:24-bookworm-slim AS assets
@@ -24,6 +24,7 @@ COPY --from=assets /app .
 COPY deploy/apache.conf /etc/apache2/sites-available/000-default.conf
 COPY deploy/start.sh /usr/local/bin/shmri-start
 RUN sed -i 's/^Listen 80$/Listen 10000/' /etc/apache2/ports.conf \
+    && printf '<IfModule mpm_prefork_module>\nStartServers 1\nMinSpareServers 1\nMaxSpareServers 2\nMaxRequestWorkers 4\nMaxConnectionsPerChild 500\n</IfModule>\n' > /etc/apache2/mods-available/mpm_prefork.conf \
     && chmod +x /usr/local/bin/shmri-start \
     && mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs storage/app/public bootstrap/cache \
     && chown -R www-data:www-data storage bootstrap/cache \
