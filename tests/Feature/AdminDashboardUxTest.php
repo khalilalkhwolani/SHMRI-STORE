@@ -1,5 +1,6 @@
 <?php
 
+use App\Filament\Resources\DeliveryZones\Pages\ListDeliveryZones;
 use App\Filament\Resources\Orders\Pages\ListOrders;
 use App\Filament\Resources\Orders\Pages\ViewOrder;
 use App\Filament\Resources\Products\Pages\CreateProduct;
@@ -9,6 +10,7 @@ use App\Models\Category;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
+use Filament\Tables\Enums\FiltersLayout;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 
@@ -114,4 +116,17 @@ it('shows Arabic empty states on product and order tables', function (): void {
     Livewire::actingAs($owner)
         ->test(ListOrders::class)
         ->assertSee('لا توجد طلبات مطابقة');
+});
+
+it('renders table filters inline inside the toolbar row with search', function (): void {
+    $owner = User::factory()->owner()->create();
+
+    foreach ([ListDeliveryZones::class, ListProducts::class, ListOrders::class] as $pageClass) {
+        $component = Livewire::actingAs($owner)->test($pageClass);
+
+        expect($component->instance()->getTable()->getFiltersLayout())
+            ->toBe(FiltersLayout::Dropdown);
+
+        $component->assertDontSeeHtml('fi-ta-filters-above-content-ctn');
+    }
 });

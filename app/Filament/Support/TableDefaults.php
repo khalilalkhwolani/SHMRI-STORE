@@ -28,7 +28,7 @@ class TableDefaults
             ->persistSearchInSession()
             ->persistFiltersInSession()
             ->persistSortInSession()
-            ->filtersLayout(FiltersLayout::AboveContentCollapsible)
+            ->filtersLayout(FiltersLayout::Dropdown)
             ->emptyStateHeading($emptyHeading)
             ->emptyStateDescription($emptyDescription)
             ->emptyStateIcon($emptyIcon);
