@@ -6,6 +6,10 @@ An Arabic, right-to-left storefront for **AL SHAMRI PLASTIC** in Saudi Arabia. C
 
 [Arabic setup guide](README-AR.md) · [Project status](docs/PROJECT-STATUS.md) · [Business rules](docs/BUSINESS-RULES.md)
 
+![Simulated Arabic SHMRI catalog with search, categories and product browsing](docs/previews/catalog.webp)
+
+*UI simulation based on the [Vue homepage](resources/js/pages/Home.vue), [store layout](resources/js/layouts/StoreLayout.vue) and project branding. The preview shows the catalog entry point in inquiry mode.*
+
 ## How the store works
 
 | Area | Responsibility |
