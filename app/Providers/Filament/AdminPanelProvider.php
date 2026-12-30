@@ -29,7 +29,6 @@ class AdminPanelProvider extends PanelProvider
             ->brandLogo(asset('brand/al-shamri-logo-v2.svg'))
             ->brandLogoHeight('3rem')
             ->favicon(asset('brand/al-shamri-symbol-v2.svg'))
-            ->locale('ar')
             ->colors(['primary' => '#006638'])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\\Filament\\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')
