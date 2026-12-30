@@ -1,16 +1,19 @@
-# SHMRI Store · Arabic product catalog
+# Al Shamri Store · Arabic e-commerce
 
-An Arabic, right-to-left storefront for **AL SHAMRI PLASTIC** in Saudi Arabia. Customers search published products, inspect a product page and submit an inquiry. Staff use Filament to maintain the catalog, follow up on inquiries and record stock movements.
+An Arabic e-commerce store for **AL SHAMRI PLASTIC** in Saudi Arabia, built with Laravel, Vue, Inertia, Filament and PostgreSQL.
 
-**Version 1 operates in inquiry mode.** An inquiry does not place an order, collect payment, book shipping or issue a tax invoice.
+[Explore the full storefront and order workflow](https://github.com/khalilalkhwolani/SHMRI-STORE/tree/codex/complete-shmri-store-v1) · [Arabic setup guide](README-AR.md)
 
-[Arabic setup guide](README-AR.md) · [Project status](docs/PROJECT-STATUS.md) · [Business rules](docs/BUSINESS-RULES.md)
+![Packaging supplies from the store’s original hero banner](https://raw.githubusercontent.com/khalilalkhwolani/SHMRI-STORE/81a1356b7f8d1bf0148025b86f6064ef57e792c5/public/brand/hero-banner-studio.jpg)
 
-![Simulated Arabic SHMRI catalog with search, categories and product browsing](docs/previews/catalog.webp)
+## Choosing a version
 
-*UI simulation based on the [Vue homepage](resources/js/pages/Home.vue), [store layout](resources/js/layouts/StoreLayout.vue) and project branding. The preview shows the catalog entry point in inquiry mode.*
+- **[E-commerce implementation](https://github.com/khalilalkhwolani/SHMRI-STORE/tree/codex/complete-shmri-store-v1)** — The cart supports units and quantity changes. Customers can request a delivery quote, check out, track an order, view an invoice or request a return. The admin panel brings orders, stock and payment records together. The test payment flow uses a simulated provider.
+- **`main`** — The earlier storefront supports product search, inquiries, stock movements and staff administration. The setup and verification steps below describe this branch. Submitting an inquiry on this branch does not place an order.
 
-## How the store works
+[Store routes](https://github.com/khalilalkhwolani/SHMRI-STORE/tree/codex/complete-shmri-store-v1/routes/web.php) · [Order management](https://github.com/khalilalkhwolani/SHMRI-STORE/tree/codex/complete-shmri-store-v1/app/Filament/Resources/Orders) · [Business rules on main](docs/BUSINESS-RULES.md)
+
+## How the main branch works
 
 | Area | Responsibility |
 | --- | --- |
